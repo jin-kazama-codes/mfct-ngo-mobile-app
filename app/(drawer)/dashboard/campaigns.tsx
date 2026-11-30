@@ -6,14 +6,14 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { getCampaigns, createCampaign, updateCampaign, updateCampaignStatus, deleteCampaign } from '../../../src/services/campaignService';
 import { getCommunities } from '../../../src/services/communityService';
-import { uploadImageToSupabase } from '../../../src/services/storageService';
+import { uploadImageToSupabase, uploadVideoToCloudinary } from '../../../src/services/storageService';
 import { useAppState } from '../../../src/context/AppStateProvider';
 import { Campaign, DonationCategory, Community } from '../../../src/types';
 import {
   Clock, PlusCircle, Trash2, CheckCircle2, Flame, Heart, Zap,
   TrendingUp, Eye, Edit3, Check, X, Upload, FileText, AlertTriangle,
   Building2, ArrowLeft, Image as ImageIcon, Plus, ChevronDown, ChevronUp,
-  Camera, Sparkles, HandHeart
+  Camera, Sparkles, HandHeart, Video
 } from 'lucide-react-native';
 import { CampaignCardSkeleton } from '../../../src/components/SkeletonLoader';
 import CampaignImageCarousel from '../../../src/components/CampaignImageCarousel';
@@ -65,7 +65,13 @@ export default function ManageCampaignsScreen() {
   const [story, setStory] = useState('');
   const [coverImages, setCoverImages] = useState<{ title: string; url: string; size?: string }[]>([]);
   const [documents, setDocuments] = useState<{ title: string; url: string; verifiedBy: string; size?: string }[]>([]);
-  const [pickerTarget, setPickerTarget] = useState<'mainImage' | 'medicalDocuments' | null>(null);
+  const [videoMode, setVideoMode] = useState<'file' | 'url'>('file');
+  const [videoUri, setVideoUri] = useState('');
+  const [videoName, setVideoName] = useState('');
+  const [videoSizeLabel, setVideoSizeLabel] = useState('');
+  const [videoUrlInput, setVideoUrlInput] = useState('');
+  const [videoProgress, setVideoProgress] = useState(0);
+  const [pickerTarget, setPickerTarget] = useState<'mainImage' | 'medicalDocuments' | 'campaignVideo' | null>(null);
   const [isZakatEligible, setIsZakatEligible] = useState(true);
   const [isSadqaEligible, setIsSadqaEligible] = useState(false);
   const [isFitrahEligible, setIsFitrahEligible] = useState(false);
@@ -146,6 +152,12 @@ export default function ManageCampaignsScreen() {
     setStory('');
     setCoverImages([]);
     setDocuments([]);
+    setVideoMode('file');
+    setVideoUri('');
+    setVideoName('');
+    setVideoSizeLabel('');
+    setVideoUrlInput('');
+    setVideoProgress(0);
     setIsZakatEligible(true);
     setIsSadqaEligible(false);
     setIsFitrahEligible(false);
@@ -170,6 +182,13 @@ export default function ManageCampaignsScreen() {
       title: idx === 0 ? 'Main Cover Photo' : `Gallery Photo #${idx + 1}`,
       size: 'Uploaded Photo',
     })));
+    const existingVideo = c.videoUrl || c.video_url || '';
+    setVideoMode('file');
+    setVideoUri(existingVideo);
+    setVideoName(existingVideo ? 'Saved Campaign Video' : '');
+    setVideoSizeLabel('');
+    setVideoUrlInput(existingVideo);
+    setVideoProgress(0);
     setDocuments(c.documents || []);
     setIsZakatEligible(c.isZakatEligible ?? false);
     setIsSadqaEligible(c.isSadqaEligible ?? false);
@@ -191,10 +210,19 @@ export default function ManageCampaignsScreen() {
           Alert.alert('Permission Required', 'Camera access is needed to capture photos.');
           return;
         }
-        const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
+        const result = await ImagePicker.launchCameraAsync({
+          mediaTypes: target === 'campaignVideo' ? ['videos'] : ['images'],
+          quality: 0.8,
+          videoMaxDuration: 180,
+        });
         if (!result.canceled && result.assets && result.assets.length > 0) {
           const asset = result.assets[0];
-          if (target === 'mainImage') {
+          if (target === 'campaignVideo') {
+            setVideoUri(asset.uri);
+            setVideoName(asset.fileName || 'Recorded Campaign Video');
+            setVideoSizeLabel(asset.fileSize ? `${(asset.fileSize / (1024 * 1024)).toFixed(1)} MB` : 'Camera Video');
+            setVideoProgress(0);
+          } else if (target === 'mainImage') {
             setCoverImages(prev => [...prev, {
               title: asset.fileName || (coverImages.length === 0 ? 'Main Cover Photo' : `Campaign Photo #${coverImages.length + 1}`),
               url: asset.uri,
@@ -216,12 +244,18 @@ export default function ManageCampaignsScreen() {
           return;
         }
         const result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsMultipleSelection: true,
+          mediaTypes: target === 'campaignVideo' ? ['videos'] : ['images'],
+          allowsMultipleSelection: target !== 'campaignVideo',
           quality: 0.8,
         });
         if (!result.canceled && result.assets && result.assets.length > 0) {
-          if (target === 'mainImage') {
+          if (target === 'campaignVideo') {
+            const asset = result.assets[0];
+            setVideoUri(asset.uri);
+            setVideoName(asset.fileName || 'Campaign Video');
+            setVideoSizeLabel(asset.fileSize ? `${(asset.fileSize / (1024 * 1024)).toFixed(1)} MB` : 'Selected Video');
+            setVideoProgress(0);
+          } else if (target === 'mainImage') {
             const newPhotos = result.assets.map((asset, idx) => ({
               title: asset.fileName || (coverImages.length === 0 && idx === 0 ? 'Main Cover Photo' : `Campaign Photo #${coverImages.length + idx + 1}`),
               url: asset.uri,
@@ -250,6 +284,10 @@ export default function ManageCampaignsScreen() {
       Alert.alert('Required Fields', 'Please fill in Campaign Title, Goal Amount, and Full Story.');
       return;
     }
+    if (videoMode === 'url' && videoUrlInput.trim() && !/^https?:\/\/.+/i.test(videoUrlInput.trim())) {
+      Alert.alert('Invalid Video URL', 'Please enter a valid video URL starting with http:// or https://');
+      return;
+    }
     setSubmitting(true);
     try {
       const selectedComm = communities.find(c => c.id === selectedCommunityId) || {
@@ -262,6 +300,16 @@ export default function ManageCampaignsScreen() {
       const uploadedUrls = await Promise.all(
         coverImages.map(img => uploadImageToSupabase(img.url, 'campaigns'))
       );
+
+      // Upload campaign video to Cloudinary if a local video was selected
+      let finalVideoUrl = '';
+      if (videoMode === 'url') {
+        finalVideoUrl = videoUrlInput.trim();
+      } else if (videoUri) {
+        finalVideoUrl = videoUri.startsWith('http://') || videoUri.startsWith('https://')
+          ? videoUri.trim()
+          : await uploadVideoToCloudinary(videoUri, (pct) => setVideoProgress(pct), 'ngo_campaigns');
+      }
 
       const defaultFallback = 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80';
       const finalMainImage = uploadedUrls[0] || coverImages[0]?.url || defaultFallback;
@@ -276,6 +324,7 @@ export default function ManageCampaignsScreen() {
           goalINR: Number(goalINR) || 100000, daysLeft: Number(daysLeft) || 30,
           isZakatEligible, isSadqaEligible, isFitrahEligible, isUrgent,
           mainImage: finalMainImage, galleryImages: finalGalleryImages,
+          videoUrl: finalVideoUrl, video_url: finalVideoUrl,
           story: story.trim(), documents,
         });
         if (handleCampaignUpdated) handleCampaignUpdated(updated);
@@ -290,6 +339,7 @@ export default function ManageCampaignsScreen() {
           daysLeft: Number(daysLeft) || 30, isVerified: isAdmin,
           isZakatEligible, isSadqaEligible, isFitrahEligible, isUrgent,
           mainImage: finalMainImage, galleryImages: finalGalleryImages,
+          videoUrl: finalVideoUrl, video_url: finalVideoUrl,
           story: story.trim(), documents,
           createdDate: new Date().toISOString(),
           createdBy: activeUser?.id || 'admin',
@@ -569,6 +619,13 @@ export default function ManageCampaignsScreen() {
                               <Text className="text-white text-[10px] font-bold uppercase">
                                 {translateCategory('Fitra', lang)}
                               </Text>
+                            </View>
+                          )}
+
+                          {(c.videoUrl || c.video_url) && (
+                            <View className="flex-row items-center gap-0.5 px-2 py-1 rounded-full bg-indigo-600">
+                              <Video color="#fff" size={11} />
+                              <Text className="text-white text-[10px] font-bold uppercase">Video</Text>
                             </View>
                           )}
                         </>
@@ -965,6 +1022,113 @@ export default function ManageCampaignsScreen() {
             )}
           </View>
 
+          {/* ── Campaign Video (Optional) ── */}
+          <View className="mb-4">
+            <View className="flex-row items-center justify-between mb-1.5">
+              <Text className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Campaign Video (Optional)
+              </Text>
+              <View className="flex-row items-center gap-1 bg-slate-200 dark:bg-slate-800 p-0.5 rounded-lg">
+                <TouchableOpacity
+                  onPress={() => setVideoMode('file')}
+                  className={`px-2.5 py-1 rounded-md ${videoMode === 'file' ? 'bg-white dark:bg-slate-900' : ''}`}
+                >
+                  <Text className={`text-[10px] font-bold ${videoMode === 'file' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                    Upload File
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setVideoMode('url')}
+                  className={`px-2.5 py-1 rounded-md ${videoMode === 'url' ? 'bg-white dark:bg-slate-900' : ''}`}
+                >
+                  <Text className={`text-[10px] font-bold ${videoMode === 'url' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                    Video URL
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {videoMode === 'file' ? (
+              <>
+                <TouchableOpacity
+                  onPress={() => setPickerTarget('campaignVideo')}
+                  className={`p-4 rounded-2xl border-2 border-dashed items-center justify-center gap-1.5 ${
+                    videoUri
+                      ? 'bg-emerald-500/15 border-emerald-500'
+                      : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                  }`}
+                  activeOpacity={0.7}
+                >
+                  <View className="w-11 h-11 rounded-full items-center justify-center bg-emerald-500/20 mb-2">
+                    <Video color="#10b981" size={20} />
+                  </View>
+                  <Text className={`text-[13px] font-bold text-center ${videoUri ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                    {videoUri
+                      ? `✓ ${videoName || 'Campaign Video Selected'}`
+                      : 'Upload Campaign Video'}
+                  </Text>
+                  <Text className="text-[11px] text-center text-slate-500 dark:text-slate-400">
+                    Record video or pick from gallery (MP4, MOV)
+                  </Text>
+                </TouchableOpacity>
+
+                {videoUri ? (
+                  <View className="mt-2.5 flex-row items-center p-2.5 rounded-2xl border border-emerald-500 bg-white dark:bg-slate-800">
+                    <View className="w-11 h-11 rounded-xl bg-emerald-500/15 items-center justify-center">
+                      <Video color="#10b981" size={20} />
+                    </View>
+                    <View className="flex-1 ml-3">
+                      <Text className="text-[13px] font-bold text-slate-900 dark:text-white" numberOfLines={1}>
+                        {videoName || 'Campaign Video'}
+                      </Text>
+                      <Text className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">
+                        {videoUri.startsWith('http')
+                          ? 'Saved Cloudinary / Video URL'
+                          : `${videoSizeLabel || 'Ready to upload'} • ${submitting && videoProgress > 0 ? `Uploading ${videoProgress}%` : 'Uploads on save'}`}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setVideoUri('');
+                        setVideoName('');
+                        setVideoSizeLabel('');
+                        setVideoUrlInput('');
+                        setVideoProgress(0);
+                      }}
+                      className="p-1.5 rounded-lg bg-red-500/15"
+                    >
+                      <Trash2 color="#ef4444" size={15} />
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <View className="flex-row items-center gap-2">
+                <TextInput
+                  className="flex-1 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-3 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                  placeholder="https://res.cloudinary.com/.../video/upload/...mp4"
+                  placeholderTextColor={isDark ? '#64748b' : '#94a3b8'}
+                  value={videoUrlInput}
+                  onChangeText={setVideoUrlInput}
+                  autoCapitalize="none"
+                  keyboardType="url"
+                />
+                {videoUrlInput ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setVideoUrlInput('');
+                      setVideoUri('');
+                      setVideoName('');
+                    }}
+                    className="p-3 rounded-xl bg-red-500/15"
+                  >
+                    <Trash2 color="#ef4444" size={16} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            )}
+          </View>
+
           {/* ── Medical Documents ── */}
           <View className="mb-4">
             <View className="flex-row items-center justify-between mb-1.5">
@@ -1184,9 +1348,11 @@ export default function ManageCampaignsScreen() {
             >
               <View className="flex-row justify-between items-center mb-4">
                 <Text className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {pickerTarget === 'mainImage'
-                    ? t('admin.cover_photo_title', 'Campaign Main Cover & Photos')
-                    : t('admin.attach_docs_title', 'Attach Medical Estimates / Documents')}
+                  {pickerTarget === 'campaignVideo'
+                    ? 'Campaign Video'
+                    : pickerTarget === 'mainImage'
+                      ? t('admin.cover_photo_title', 'Campaign Main Cover & Photos')
+                      : t('admin.attach_docs_title', 'Attach Medical Estimates / Documents')}
                 </Text>
                 <TouchableOpacity
                   onPress={() => setPickerTarget(null)}
@@ -1210,7 +1376,11 @@ export default function ManageCampaignsScreen() {
                     {t('admin.camera_option', 'Use Camera')}
                   </Text>
                   <Text className="text-[11px] mt-0.5 text-center text-slate-500 dark:text-slate-400">
-                    {pickerTarget === 'mainImage' ? t('admin.camera_cover_sub', 'Snap photo with camera') : t('admin.camera_doc_sub', 'Scan document / receipt')}
+                    {pickerTarget === 'campaignVideo'
+                      ? 'Record video with camera'
+                      : pickerTarget === 'mainImage'
+                        ? t('admin.camera_cover_sub', 'Snap photo with camera')
+                        : t('admin.camera_doc_sub', 'Scan document / receipt')}
                   </Text>
                 </TouchableOpacity>
 
@@ -1227,7 +1397,11 @@ export default function ManageCampaignsScreen() {
                     {t('admin.gallery_option', 'From Gallery')}
                   </Text>
                   <Text className="text-[11px] mt-0.5 text-center text-slate-500 dark:text-slate-400">
-                    {pickerTarget === 'mainImage' ? t('admin.gallery_doc_sub', 'Pick single or multiple photos') : t('admin.gallery_doc_sub', 'Pick multiple images/docs')}
+                    {pickerTarget === 'campaignVideo'
+                      ? 'Pick a video from gallery'
+                      : pickerTarget === 'mainImage'
+                        ? t('admin.gallery_doc_sub', 'Pick single or multiple photos')
+                        : t('admin.gallery_doc_sub', 'Pick multiple images/docs')}
                   </Text>
                 </TouchableOpacity>
               </View>

@@ -405,9 +405,6 @@ export default function SignUpScreen() {
                     quality: 0.7,
                 });
 
-                await AsyncStorage.removeItem('@camera_launch_origin');
-                await AsyncStorage.removeItem('@camera_active_target');
-
                 if (!result.canceled && result.assets && result.assets.length > 0) {
                     const asset = result.assets[0];
                     const defaultName = target === 'avatar'
@@ -459,9 +456,6 @@ export default function SignUpScreen() {
                     quality: 0.7,
                 });
 
-                await AsyncStorage.removeItem('@camera_launch_origin');
-                await AsyncStorage.removeItem('@camera_active_target');
-
                 if (!result.canceled && result.assets && result.assets.length > 0) {
                     const asset = result.assets[0];
                     const defaultName = target === 'avatar'
@@ -500,6 +494,9 @@ export default function SignUpScreen() {
         } catch (err) {
             console.warn('Image picker error:', err);
             showToast(tr('मीडिया खोलने में विफल।', 'میڈیا کھولنے میں ناکام۔', 'Failed to open media.'), 'error');
+        } finally {
+            await AsyncStorage.removeItem('@camera_launch_origin').catch(() => {});
+            await AsyncStorage.removeItem('@camera_active_target').catch(() => {});
         }
     };
 

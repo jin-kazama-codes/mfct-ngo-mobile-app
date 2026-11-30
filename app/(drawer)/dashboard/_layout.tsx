@@ -14,7 +14,7 @@ import {
 import {
   LayoutDashboard, CreditCard, PlusCircle, Users,
   ShieldCheck, TrendingUp, Image as ImageIcon, MessageSquare,
-  Building2, Building, IdCardLanyard, UserCheck, LogOut, Calendar, Network, Award, Heart
+  Building2, Building, IdCardLanyard, UserCheck, LogOut, Calendar, Network, Award, Heart, Video
 } from 'lucide-react-native';
 import { UserRole, DistrictRoleKey } from '@/src/types';
 
@@ -164,6 +164,7 @@ function CustomDrawerContent(props: any) {
           { name: 'manage-users', label: t('admin.tabUsersManage', 'Manage Users'), icon: Users, show: true },
           { name: 'teams', label: t('admin.tabTeams', 'Block & City Teams'), icon: Network, show: true },
           { name: 'meetings', label: t('admin.tabMeetings', 'Meetings & Minutes'), icon: Calendar, show: true },
+          { name: 'video-upload', label: t('admin.tabVideoUpload', 'Video Upload'), icon: Video, show: true },
           { name: 'impact-stories', label: t('admin.tabTestimonialsManage', 'Impact Stories'), icon: MessageSquare, show: true },
           { name: 'gallery', label: t('admin.tabGalleryManage', 'Manage Gallery'), icon: ImageIcon, show: true },
           { name: 'contact-messages', label: t('admin.tabContactMessages', 'Contact Messages'), icon: MessageSquare, show: true },
@@ -479,6 +480,7 @@ export default function DashboardDrawerLayout() {
       <Drawer.Screen name="manage-users" options={{ title: t('admin.tabUsersManage', 'Manage Users') }} />
       <Drawer.Screen name="community-members" options={{ title: t('admin.tabMembers', 'Community Members') }} />
       <Drawer.Screen name="meetings" options={{ title: t('admin.tabMeetings', 'Meetings & Minutes') }} />
+      <Drawer.Screen name="video-upload" options={{ title: t('admin.tabVideoUpload', 'Video Upload') }} />
       <Drawer.Screen name="teams" options={{ title: t('admin.tabTeams', 'Block & City Teams') }} />
       <Drawer.Screen name="gallery" options={{ title: t('admin.tabGalleryManage', 'Manage Gallery') }} />
       <Drawer.Screen name="impact-stories" options={{ title: t('admin.tabTestimonialsManage', 'Impact Stories') }} />

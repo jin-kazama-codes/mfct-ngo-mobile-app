@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
     AppState,
     Linking,
+    Modal,
     Platform,
     Pressable,
     Text,
@@ -64,8 +64,6 @@ export default function AppUpdateGate({
     // Default to "current" so the app mounts immediately without blank screens or disrupting active forms
     const [status, setStatus] = useState<UpdateStatus>("current");
     const [versionInfo, setVersionInfo] = useState<VersionInfo | null>(null);
-    const statusRef = useRef<UpdateStatus>("current");
-    statusRef.current = status;
     const isCheckingRef = useRef<boolean>(false);
     const lastCheckTime = useRef<number>(Date.now());
 
@@ -79,7 +77,9 @@ export default function AppUpdateGate({
                 return;
             }
 
-            // Check if verified recently to avoid unnecessary network queries when switching apps/camera
+            const installedVersion = getInstalledVersion();
+
+            // Check if verified recently for this installed version to avoid unnecessary network queries when switching apps/camera
             if (isSilent) {
                 try {
                     const cachedStr = await AsyncStorage.getItem(UPDATE_VERIFIED_KEY);
@@ -87,6 +87,7 @@ export default function AppUpdateGate({
                         const cached = JSON.parse(cachedStr);
                         if (
                             cached &&
+                            cached.version === installedVersion &&
                             cached.timestamp &&
                             Date.now() - cached.timestamp < COOLDOWN_PERIOD_MS
                         ) {
@@ -95,8 +96,6 @@ export default function AppUpdateGate({
                     }
                 } catch { }
             }
-
-            const installedVersion = getInstalledVersion();
 
             // Timeout after 3.5 seconds to avoid freezing the app for users on poor connections
             const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
@@ -198,45 +197,56 @@ export default function AppUpdateGate({
         }
     };
 
-    if (status === "current" || status === "checking") {
-        return <>{children}</>;
-    }
+    const showGate = status === "update" || status === "error";
 
+    // Always keep children mounted so navigation state and active forms (e.g. sign-up)
+    // are never unmounted or reset back to the home screen.
     return (
-        <View className="flex-1 items-center justify-center bg-white px-6">
-            <Text className="mt-5 text-center text-2xl font-bold text-gray-900">
-                {status === "update"
-                    ? "MFCT Update Required"
-                    : "Unable to Verify Update"}
-            </Text>
-
-            <Text className="mb-6 mt-3 text-center text-base leading-6 text-gray-600">
-                {status === "update"
-                    ? `Version ${versionInfo?.latest_version} is available. Please update MFCT to continue.`
-                    : "We could not verify your app version. Check your internet connection and try again."}
-            </Text>
-
-            {status === "update" && (
-                <Pressable
-                    onPress={openPlayStore}
-                    className="rounded-lg bg-pink-700 px-8 py-4 active:bg-pink-800"
-                >
-                    <Text className="text-base font-bold text-white">
-                        Update Now
+        <>
+            {children}
+            <Modal
+                visible={showGate}
+                animationType="fade"
+                transparent={false}
+                statusBarTranslucent
+                onRequestClose={() => { }}
+            >
+                <View className="flex-1 items-center justify-center bg-white px-6">
+                    <Text className="mt-5 text-center text-2xl font-bold text-gray-900">
+                        {status === "update"
+                            ? "MFCT Update Required"
+                            : "Unable to Verify Update"}
                     </Text>
-                </Pressable>
-            )}
 
-            {status === "error" && (
-                <Pressable
-                    onPress={() => void checkVersion(false)}
-                    className="rounded-lg bg-pink-700 px-8 py-4 active:bg-pink-800"
-                >
-                    <Text className="text-base font-bold text-white">
-                        Retry
+                    <Text className="mb-6 mt-3 text-center text-base leading-6 text-gray-600">
+                        {status === "update"
+                            ? `Version ${versionInfo?.latest_version} is available. Please update MFCT to continue.`
+                            : "We could not verify your app version. Check your internet connection and try again."}
                     </Text>
-                </Pressable>
-            )}
-        </View>
+
+                    {status === "update" && (
+                        <Pressable
+                            onPress={openPlayStore}
+                            className="rounded-lg bg-pink-700 px-8 py-4 active:bg-pink-800"
+                        >
+                            <Text className="text-base font-bold text-white">
+                                Update Now
+                            </Text>
+                        </Pressable>
+                    )}
+
+                    {status === "error" && (
+                        <Pressable
+                            onPress={() => void checkVersion(false)}
+                            className="rounded-lg bg-pink-700 px-8 py-4 active:bg-pink-800"
+                        >
+                            <Text className="text-base font-bold text-white">
+                                Retry
+                            </Text>
+                        </Pressable>
+                    )}
+                </View>
+            </Modal>
+        </>
     );
 }

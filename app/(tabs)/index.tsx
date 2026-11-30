@@ -13,6 +13,7 @@ import {
   Linking,
   RefreshControl,
   ImageBackground,
+  DeviceEventEmitter,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +31,8 @@ import { getUsers } from '../../src/services/userService';
 import { getAccountDetails } from '../../src/services/adminService';
 import { getAllAnnouncements, Announcement } from '../../src/services/announcementService';
 import { submitContactMessage } from '../../src/services/contactService';
+import { getVideoUploads, filterHomeVideos } from '../../src/services/videoService';
+import { HomeVideosSection } from '../../src/components/HomeVideosSection';
 import {
   Campaign,
   Testimonial,
@@ -37,6 +40,7 @@ import {
   Community,
   AccountDetails,
   Language,
+  VideoUpload,
 } from '../../src/types';
 import {
   getLanguageCode,
@@ -328,6 +332,7 @@ export default function HomeScreen() {
   const [realTotalMembers, setRealTotalMembers] = useState(0);
   const [accountDetails, setAccountDetails] = useState<AccountDetails | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [videos, setVideos] = useState<VideoUpload[]>([]);
 
   // Direct Contact Form State
   const [contactName, setContactName] = useState('');
@@ -408,7 +413,7 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async () => {
     try {
-      const [cData, eData, tData, dData, commData, uData, accData, annData] = await Promise.all([
+      const [cData, eData, tData, dData, commData, uData, accData, annData, vRes] = await Promise.all([
         getCampaigns(),
         getEmergencyCampaigns(),
         getTestimonials(),
@@ -417,6 +422,7 @@ export default function HomeScreen() {
         getUsers(),
         getAccountDetails(),
         getAllAnnouncements(),
+        getVideoUploads().catch(() => ({ videos: [], ok: false })),
       ]);
 
       const allCamps = [...(cData || []), ...(eData || [])];
@@ -429,6 +435,9 @@ export default function HomeScreen() {
         setAccountDetails(accData[0]);
       }
       setAnnouncements(annData || []);
+      if (vRes?.ok) {
+        setVideos(filterHomeVideos(vRes.videos));
+      }
     } catch (err) {
       console.warn('Error loading home data:', err);
     } finally {
@@ -440,6 +449,19 @@ export default function HomeScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('mfct:videos-updated', () => {
+      getVideoUploads()
+        .then((res) => {
+          if (res.ok) setVideos(filterHomeVideos(res.videos));
+        })
+        .catch(() => { });
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -1395,6 +1417,11 @@ export default function HomeScreen() {
           />
         </View>
       </View> */}
+
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      {/* 3.5 FEATURED ADMIN VIDEOS (Shown only when uploaded by Admin)     */}
+      {/* ══════════════════════════════════════════════════════════════════ */}
+      <HomeVideosSection videos={videos} />
 
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* 4. ABOUT MFCT BANNER                                               */}
