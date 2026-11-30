@@ -11,6 +11,7 @@ import {
   Alert,
 } from 'react-native';
 import { useGlobalSearchParams, router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
 import { useColorScheme } from 'nativewind';
 import { getCampaignById } from '../../src/services/campaignService';
@@ -42,6 +43,9 @@ import {
   CheckCircle2,
   MapPin,
   Lock,
+  Video,
+  Play,
+  ExternalLink,
 } from 'lucide-react-native';
 
 export default function CampaignDetailsScreen() {
@@ -262,6 +266,60 @@ export default function CampaignDetailsScreen() {
               </View>
             </View>
           </View>
+
+          {/* Campaign Video Card */}
+          {(campaign.videoUrl || campaign.video_url) ? (
+            <View className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+              <View className="flex-row items-center justify-between mb-3">
+                <View className="flex-row items-center gap-2">
+                  <View className="w-8 h-8 rounded-xl bg-amber-500/15 items-center justify-center">
+                    <Video color="#d97706" size={16} />
+                  </View>
+                  <View>
+                    <Text className="text-sm font-bold text-slate-900 dark:text-white">
+                      {lang === 'hi' ? 'अभियान वीडियो' : lang === 'ur' ? 'مہم کی ویڈیو' : 'Campaign Video'}
+                    </Text>
+                    <Text className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {lang === 'hi' ? 'इस अभियान से जुड़ा वीडियो देखें' : lang === 'ur' ? 'اس مہم سے متعلق ویڈیو دیکھیں' : 'Watch verified video related to this campaign'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={async () => {
+                  const targetUrl = campaign.videoUrl || campaign.video_url || '';
+                  if (!targetUrl) return;
+                  try {
+                    await WebBrowser.openBrowserAsync(targetUrl);
+                  } catch {
+                    Linking.openURL(targetUrl).catch(() =>
+                      Alert.alert('Unable to Open', 'Could not open the campaign video link.')
+                    );
+                  }
+                }}
+                className="relative rounded-xl overflow-hidden bg-slate-950 h-44 items-center justify-center"
+              >
+                {campaign.mainImage ? (
+                  <Image
+                    source={{ uri: campaign.mainImage }}
+                    className="absolute inset-0 w-full h-full opacity-60"
+                    resizeMode="cover"
+                  />
+                ) : null}
+                <View className="w-14 h-14 rounded-full bg-amber-500 items-center justify-center shadow-lg">
+                  <Play color="#0f172a" size={24} fill="#0f172a" />
+                </View>
+                <View className="mt-2.5 flex-row items-center gap-1.5 px-3 py-1 rounded-full bg-black/70">
+                  <ExternalLink color="#ffffff" size={12} />
+                  <Text className="text-white text-xs font-bold">
+                    {lang === 'hi' ? 'वीडियो चलाएं' : lang === 'ur' ? 'ویڈیو چلائیں' : 'Watch Campaign Video'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          ) : null}
 
           {/* Beneficiary Background & Story */}
           <View className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">

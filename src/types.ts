@@ -162,6 +162,8 @@ export interface Campaign {
   isUrgent: boolean;
   mainImage: string;
   galleryImages?: string[];
+  videoUrl?: string;
+  video_url?: string;
   story: string;
   documents: { title: string; url: string; verifiedBy: string }[];
   createdDate: string;
@@ -349,4 +351,34 @@ export interface FemaleFamilyMember {
   last_monthly_utr?: string;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface VideoUpload {
+  id: string;
+  title: string;
+  video_url: string;
+  video_link?: string;
+  videoUrl?: string;
+  videoLink?: string;
+  public_id?: string;
+  cloudinary_public_id?: string;
+  description?: string;
+  extra_info?: string | Record<string, any>;
+  category?: string;
+  thumbnail_url?: string;
+  thumbnailUrl?: string;
+  duration?: number;
+  format?: string;
+  bytes?: number;
+  uploaded_by?: string;
+  uploadedBy?: string;
+  uploaded_by_name?: string;
+  uploadedByName?: string;
+  uploaded_by_role?: string;
+  uploadedByRole?: string;
+  status?: 'active' | 'archived' | 'draft';
+  created_at?: string;
+  createdAt?: string;
+  updated_at?: string;
+  updatedAt?: string;
 }

@@ -36,7 +36,7 @@ import {
   Building2, Activity, TrendingUp, Heart, ShieldCheck, Users,
   CreditCard, Award, ArrowRight, BarChart3, PieChart,
   PlusCircle, CheckCircle2, Megaphone, UserCheck, Banknote,
-  Calendar, Network, MapPin, AlertCircle, Clock, Download
+  Calendar, Network, MapPin, AlertCircle, Clock, Download, Video
 } from 'lucide-react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { useDynamicTranslatedText } from '@/src/lib/autoTranslate';
@@ -969,6 +969,32 @@ export default function DashboardIndex() {
           </View>
         </View>
       </View>
+
+      {/* Quick Action: Video Upload (Super & Executive Admin Only) */}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => router.push('/(drawer)/dashboard/video-upload')}
+        className="bg-slate-900 dark:bg-slate-900 p-4 rounded-2xl border border-amber-500/40 mb-4 flex-row items-center justify-between"
+      >
+        <View className="flex-row items-center gap-3 flex-1 mr-2">
+          <View className="w-11 h-11 rounded-xl bg-amber-500/20 items-center justify-center">
+            <Video color="#fbbf24" size={22} />
+          </View>
+          <View className="flex-1">
+            <Text className="text-white font-extrabold text-sm">
+              {t('admin.tabVideoUpload', 'Video Upload')}
+            </Text>
+            <Text className="text-slate-300 text-xs mt-0.5" numberOfLines={2}>
+              {lang === 'hi'
+                ? 'होम स्क्रीन के लिए आधिकारिक वीडियो अपलोड व प्रबंधित करें'
+                : lang === 'ur'
+                  ? 'ہوم اسکرین کے لیے سرکاری ویڈیوز اپ لوڈ اور منظم کریں'
+                  : 'Upload & manage featured videos for the Home screen'}
+            </Text>
+          </View>
+        </View>
+        <ArrowRight color="#fbbf24" size={18} />
+      </TouchableOpacity>
 
       {/* Pending Queue Summary */}
       {pendingApprovals.length > 0 && (

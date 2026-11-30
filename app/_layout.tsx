@@ -54,13 +54,14 @@ function AppInit() {
           }, 150);
         }
 
-        // In production release builds, check for EAS updates and apply seamlessly
+        // In production release builds, download EAS updates silently in the background.
+        // Avoid calling Updates.reloadAsync() mid-session so active flows like registration
+        // are not reset back to the home screen; the fetched update applies on next app launch.
         if (!__DEV__) {
           Updates.checkForUpdateAsync()
             .then(async (update) => {
               if (update.isAvailable) {
                 await Updates.fetchUpdateAsync();
-                await Updates.reloadAsync();
               }
             })
             .catch(() => {});
@@ -140,6 +141,7 @@ export default function RootLayout() {
               <Stack.Screen name="(auth)" options={{ headerShown: false }} />
               <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
               <Stack.Screen name="(stacks)" options={{ headerShown: false }} />
+              <Stack.Screen name="razorpay-callback" options={{ headerShown: false }} />
             </Stack>
           </AppUpdateGate>
         </AppStateProvider>

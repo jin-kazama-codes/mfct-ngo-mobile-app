@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { getCampaigns, getEmergencyCampaigns, calculateDaysLeft } from '../../src/services/campaignService';
 import { Campaign } from '../../src/types';
-import { Search, Heart, Clock, Flame, ShieldCheck, Sparkles } from 'lucide-react-native';
+import { Search, Heart, Clock, Flame, ShieldCheck, Sparkles, Video } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import {
   getLanguageCode,
@@ -230,6 +230,12 @@ export default function CampaignsScreen() {
                         {campaign.isFitrahEligible && (
                           <View className="bg-amber-600 px-2 py-0.5 rounded-full">
                             <Text className="text-white text-xs font-bold">{translateCategory('Fitra', lang)}</Text>
+                          </View>
+                        )}
+                        {(campaign.videoUrl || campaign.video_url) && (
+                          <View className="bg-indigo-600 px-2 py-0.5 rounded-full flex-row items-center gap-1">
+                            <Video color="#fff" size={11} />
+                            <Text className="text-white text-xs font-bold">Video</Text>
                           </View>
                         )}
                       </View>

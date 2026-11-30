@@ -80,10 +80,37 @@ export function calculateDaysLeft(row: Record<string, unknown>): number {
   return 30;
 }
 
+function extractVideoUrl(
+  row: Record<string, unknown>,
+  metaDoc?: Record<string, unknown> | null
+): string {
+  const hasColumnValue = row.video_url !== undefined && row.video_url !== null;
+  const raw = hasColumnValue
+    ? row.video_url
+    : (row.videoUrl ?? metaDoc?.video_url ?? '');
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (
+    trimmed.length <= 5 ||
+    trimmed === '#' ||
+    trimmed.startsWith('file://') ||
+    trimmed.startsWith('content://') ||
+    trimmed.startsWith('ph://')
+  ) {
+    return '';
+  }
+  return trimmed;
+}
+
 function mapRow(row: Record<string, unknown>): Campaign {
   const images = parseImages(row.mainImage || row.main_image);
   const gallery = parseImages(row.galleryImages || row.gallery_images);
   const allImages = Array.from(new Set([...images, ...gallery]));
+
+  const rawDocs = Array.isArray(row.documents) ? (row.documents as any[]) : [];
+  const metaDoc = rawDocs.find((d: any) => d && d.title === '__meta__') || null;
+  const cleanDocs = rawDocs.filter((d: any) => d && d.title !== '__meta__');
+  const videoUrl = extractVideoUrl(row, metaDoc);
 
   return {
     id: (row.id as string) || `camp_${Date.now()}`,
@@ -107,10 +134,12 @@ function mapRow(row: Record<string, unknown>): Campaign {
     isUrgent: Boolean(row.isUrgent ?? row.is_urgent ?? false),
     mainImage: allImages[0] || 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80',
     galleryImages: allImages.slice(1) || [],
+    videoUrl,
+    video_url: videoUrl,
     story: (row.story as string) || '',
-    documents: ((row.documents ?? []) as Campaign['documents']) || [],
-    createdDate: (row.createdDate || row.created_date) as string,
-    createdBy: (row.createdBy || row.created_by) as string,
+    documents: cleanDocs as Campaign['documents'],
+    createdDate: (row.createdDate || row.created_date || metaDoc?.created_date) as string,
+    createdBy: (row.createdBy || row.created_by || metaDoc?.created_by) as string,
     status: row.status === 'approved' ? 'active' : row.status === 'pending' ? 'pending_approval' : (row.status as Campaign['status']) || 'active',
   };
 }
@@ -231,6 +260,22 @@ export async function getEmergencyCampaigns(): Promise<Campaign[]> {
   }
 }
 
+async function executeMobileCampaignWrite(
+  initialPayload: Record<string, any>,
+  runner: (payload: Record<string, any>) => Promise<{ data: any; error: any }>
+): Promise<any> {
+  const workingPayload = { ...initialPayload };
+  let res = await runner(workingPayload);
+
+  if (res.error && String(res.error.message || '').includes('video_url') && 'video_url' in workingPayload) {
+    delete workingPayload.video_url;
+    res = await runner(workingPayload);
+  }
+
+  if (res.error) throw res.error;
+  return res.data;
+}
+
 export async function createCampaign(campaign: Omit<Campaign, 'id'>): Promise<Campaign> {
   const allImages = [campaign.mainImage, ...(campaign.galleryImages || [])].filter(Boolean);
   const jsonbImages = formatImagesToJsonb(allImages.length > 0 ? allImages : ['https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80']);
@@ -241,6 +286,17 @@ export async function createCampaign(campaign: Omit<Campaign, 'id'>): Promise<Ca
     d.setDate(d.getDate() + initialDays);
     return d.toISOString().split('T')[0];
   })();
+
+  const videoUrl = String(campaign.videoUrl ?? campaign.video_url ?? '').trim();
+  const userDocs = Array.isArray(campaign.documents) ? campaign.documents.filter((d: any) => d && d.title !== '__meta__') : [];
+  const metaDoc: Record<string, any> = {
+    title: '__meta__',
+    url: '#',
+    verifiedBy: 'System',
+    created_by: campaign.createdBy || 'admin',
+    created_date: campaign.createdDate || new Date().toISOString(),
+  };
+  if (videoUrl) metaDoc.video_url = videoUrl;
 
   const payload = {
     id: `camp_${Date.now()}`,
@@ -262,14 +318,16 @@ export async function createCampaign(campaign: Omit<Campaign, 'id'>): Promise<Ca
     is_fitrah_eligible: Boolean(campaign.isFitrahEligible),
     is_urgent: Boolean(campaign.isUrgent),
     main_image: jsonbImages,
-    documents: campaign.documents || [],
+    video_url: videoUrl,
+    documents: [...userDocs, metaDoc],
     story: campaign.story || '',
     created_date: new Date().toISOString(),
     status: campaign.status === 'active' ? 'approved' : (campaign.status || 'approved'),
   };
-  const { data, error } = await supabase.from('campaigns').insert(payload).select().single();
-  if (error) throw error;
-  return mapRow(data);
+  const data = await executeMobileCampaignWrite(payload, async (p) =>
+    supabase.from('campaigns').insert(p).select().single()
+  );
+  return mapRow({ ...data, video_url: data?.video_url !== undefined ? data.video_url : videoUrl });
 }
 
 export async function updateCampaign(
@@ -300,20 +358,44 @@ export async function updateCampaign(
     const allImages = [updateData.mainImage, ...(updateData.galleryImages || [])].filter(Boolean);
     payload.main_image = formatImagesToJsonb(allImages);
   }
+  const hasVideoUpdate = updateData.videoUrl !== undefined || updateData.video_url !== undefined;
+  const nextVideoUrl = hasVideoUpdate ? String(updateData.videoUrl ?? updateData.video_url ?? '').trim() : undefined;
+  if (hasVideoUpdate) {
+    payload.video_url = nextVideoUrl;
+  }
   if (updateData.story !== undefined) payload.story = updateData.story;
-  if (updateData.documents !== undefined) payload.documents = updateData.documents;
+  if (updateData.documents !== undefined || hasVideoUpdate) {
+    const userDocs = Array.isArray(updateData.documents)
+      ? updateData.documents.filter((d: any) => d && d.title !== '__meta__')
+      : [];
+    const metaDoc: Record<string, any> = {
+      title: '__meta__',
+      url: '#',
+      verifiedBy: 'System',
+      created_by: updateData.createdBy || 'admin',
+      created_date: updateData.createdDate || new Date().toISOString(),
+    };
+    if (nextVideoUrl) metaDoc.video_url = nextVideoUrl;
+    if (updateData.documents !== undefined) {
+      payload.documents = [...userDocs, metaDoc];
+    }
+  }
   if (updateData.status !== undefined) {
     payload.status = updateData.status === 'active' ? 'approved' : updateData.status;
   }
 
-  const { data, error } = await supabase
-    .from('campaigns')
-    .update(payload)
-    .eq('id', id)
-    .select()
-    .single();
-  if (error) throw error;
-  return mapRow(data);
+  const data = await executeMobileCampaignWrite(payload, async (p) =>
+    supabase
+      .from('campaigns')
+      .update(p)
+      .eq('id', id)
+      .select()
+      .single()
+  );
+  return mapRow({
+    ...data,
+    ...(hasVideoUpdate && data?.video_url === undefined ? { video_url: nextVideoUrl } : {}),
+  });
 }
 
 export async function updateCampaignStatus(
