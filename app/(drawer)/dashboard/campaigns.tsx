@@ -39,6 +39,11 @@ const CATEGORIES: DonationCategory[] = [
 export default function ManageCampaignsScreen() {
   const { t, i18n } = useTranslation();
   const lang = getLanguageCode(i18n.language);
+  const tr = (hi: string, ur: string, en: string) => {
+    if (lang === 'hi') return hi;
+    if (lang === 'ur') return ur;
+    return en;
+  };
   const { currentRole, activeUser, handleCampaignUpdated } = useAppState();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
@@ -185,7 +190,7 @@ export default function ManageCampaignsScreen() {
     const existingVideo = c.videoUrl || c.video_url || '';
     setVideoMode('file');
     setVideoUri(existingVideo);
-    setVideoName(existingVideo ? 'Saved Campaign Video' : '');
+    setVideoName(existingVideo ? tr('सहेजा गया अभियान वीडियो', 'محفوظ شدہ مہم ویڈیو', 'Saved Campaign Video') : '');
     setVideoSizeLabel('');
     setVideoUrlInput(existingVideo);
     setVideoProgress(0);
@@ -219,8 +224,8 @@ export default function ManageCampaignsScreen() {
           const asset = result.assets[0];
           if (target === 'campaignVideo') {
             setVideoUri(asset.uri);
-            setVideoName(asset.fileName || 'Recorded Campaign Video');
-            setVideoSizeLabel(asset.fileSize ? `${(asset.fileSize / (1024 * 1024)).toFixed(1)} MB` : 'Camera Video');
+            setVideoName(asset.fileName || tr('रिकॉर्ड किया गया अभियान वीडियो', 'ریکارڈ کی گئی مہم ویڈیو', 'Recorded Campaign Video'));
+            setVideoSizeLabel(asset.fileSize ? `${(asset.fileSize / (1024 * 1024)).toFixed(1)} MB` : tr('कैमरा वीडियो', 'کیمرہ ویڈیو', 'Camera Video'));
             setVideoProgress(0);
           } else if (target === 'mainImage') {
             setCoverImages(prev => [...prev, {
@@ -252,8 +257,8 @@ export default function ManageCampaignsScreen() {
           if (target === 'campaignVideo') {
             const asset = result.assets[0];
             setVideoUri(asset.uri);
-            setVideoName(asset.fileName || 'Campaign Video');
-            setVideoSizeLabel(asset.fileSize ? `${(asset.fileSize / (1024 * 1024)).toFixed(1)} MB` : 'Selected Video');
+            setVideoName(asset.fileName || tr('अभियान वीडियो', 'مہم کی ویڈیو', 'Campaign Video'));
+            setVideoSizeLabel(asset.fileSize ? `${(asset.fileSize / (1024 * 1024)).toFixed(1)} MB` : tr('चयनित वीडियो', 'منتخب کردہ ویڈیو', 'Selected Video'));
             setVideoProgress(0);
           } else if (target === 'mainImage') {
             const newPhotos = result.assets.map((asset, idx) => ({
@@ -285,7 +290,14 @@ export default function ManageCampaignsScreen() {
       return;
     }
     if (videoMode === 'url' && videoUrlInput.trim() && !/^https?:\/\/.+/i.test(videoUrlInput.trim())) {
-      Alert.alert('Invalid Video URL', 'Please enter a valid video URL starting with http:// or https://');
+      Alert.alert(
+        tr('अमान्य वीडियो URL', 'غلط ویڈیو URL', 'Invalid Video URL'),
+        tr(
+          'कृपया http:// या https:// से शुरू होने वाला मान्य वीडियो URL दर्ज करें।',
+          'براہ کرم http:// یا https:// سے شروع ہونے والا درست ویڈیو لنک درج کریں۔',
+          'Please enter a valid video URL starting with http:// or https://'
+        )
+      );
       return;
     }
     setSubmitting(true);
@@ -625,7 +637,7 @@ export default function ManageCampaignsScreen() {
                           {(c.videoUrl || c.video_url) && (
                             <View className="flex-row items-center gap-0.5 px-2 py-1 rounded-full bg-indigo-600">
                               <Video color="#fff" size={11} />
-                              <Text className="text-white text-[10px] font-bold uppercase">Video</Text>
+                              <Text className="text-white text-[10px] font-bold uppercase">{tr('वीडियो', 'ویڈیو', 'Video')}</Text>
                             </View>
                           )}
                         </>
@@ -1026,7 +1038,7 @@ export default function ManageCampaignsScreen() {
           <View className="mb-4">
             <View className="flex-row items-center justify-between mb-1.5">
               <Text className="text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Campaign Video (Optional)
+                {tr('अभियान वीडियो (वैकल्पिक)', 'مہم کی ویڈیو (اختیاری)', 'Campaign Video (Optional)')}
               </Text>
               <View className="flex-row items-center gap-1 bg-slate-200 dark:bg-slate-800 p-0.5 rounded-lg">
                 <TouchableOpacity
@@ -1034,7 +1046,7 @@ export default function ManageCampaignsScreen() {
                   className={`px-2.5 py-1 rounded-md ${videoMode === 'file' ? 'bg-white dark:bg-slate-900' : ''}`}
                 >
                   <Text className={`text-[10px] font-bold ${videoMode === 'file' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                    Upload File
+                    {tr('फ़ाइल अपलोड', 'فائل اپ لوڈ', 'Upload File')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -1042,7 +1054,7 @@ export default function ManageCampaignsScreen() {
                   className={`px-2.5 py-1 rounded-md ${videoMode === 'url' ? 'bg-white dark:bg-slate-900' : ''}`}
                 >
                   <Text className={`text-[10px] font-bold ${videoMode === 'url' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                    Video URL
+                    {tr('वीडियो URL', 'ویڈیو لنک', 'Video URL')}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1064,11 +1076,11 @@ export default function ManageCampaignsScreen() {
                   </View>
                   <Text className={`text-[13px] font-bold text-center ${videoUri ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
                     {videoUri
-                      ? `✓ ${videoName || 'Campaign Video Selected'}`
-                      : 'Upload Campaign Video'}
+                      ? `✓ ${videoName || tr('अभियान वीडियो चयनित', 'مہم کی ویڈیو منتخب ہے', 'Campaign Video Selected')}`
+                      : tr('अभियान वीडियो अपलोड करें', 'مہم کی ویڈیو اپ لوڈ کریں', 'Upload Campaign Video')}
                   </Text>
                   <Text className="text-[11px] text-center text-slate-500 dark:text-slate-400">
-                    Record video or pick from gallery (MP4, MOV)
+                    {tr('वीडियो रिकॉर्ड करें या गैलरी से चुनें (MP4, MOV)', 'ویڈیو ریکارڈ کریں یا گیلری سے منتخب کریں (MP4, MOV)', 'Record video or pick from gallery (MP4, MOV)')}
                   </Text>
                 </TouchableOpacity>
 
@@ -1079,12 +1091,16 @@ export default function ManageCampaignsScreen() {
                     </View>
                     <View className="flex-1 ml-3">
                       <Text className="text-[13px] font-bold text-slate-900 dark:text-white" numberOfLines={1}>
-                        {videoName || 'Campaign Video'}
+                        {videoName || tr('अभियान वीडियो', 'مہم کی ویڈیو', 'Campaign Video')}
                       </Text>
                       <Text className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">
                         {videoUri.startsWith('http')
-                          ? 'Saved Cloudinary / Video URL'
-                          : `${videoSizeLabel || 'Ready to upload'} • ${submitting && videoProgress > 0 ? `Uploading ${videoProgress}%` : 'Uploads on save'}`}
+                          ? tr('सहेजा गया क्लाउडिनरी / वीडियो URL', 'محفوظ شدہ کلاؤڈینری / ویڈیو لنک', 'Saved Cloudinary / Video URL')
+                          : `${videoSizeLabel || tr('अपलोड के लिए तैयार', 'اپ لوڈ کے لیے تیار', 'Ready to upload')} • ${
+                              submitting && videoProgress > 0
+                                ? `${tr('अपलोड हो रहा है', 'اپ لوڈ ہو رہا ہے', 'Uploading')} ${videoProgress}%`
+                                : tr('सहेजने पर अपलोड होगा', 'محفوظ کرنے پر اپ لوڈ ہوگا', 'Uploads on save')
+                            }`}
                       </Text>
                     </View>
                     <TouchableOpacity
@@ -1349,7 +1365,7 @@ export default function ManageCampaignsScreen() {
               <View className="flex-row justify-between items-center mb-4">
                 <Text className="text-base font-extrabold text-slate-900 dark:text-white">
                   {pickerTarget === 'campaignVideo'
-                    ? 'Campaign Video'
+                    ? tr('अभियान वीडियो', 'مہم کی ویڈیو', 'Campaign Video')
                     : pickerTarget === 'mainImage'
                       ? t('admin.cover_photo_title', 'Campaign Main Cover & Photos')
                       : t('admin.attach_docs_title', 'Attach Medical Estimates / Documents')}
@@ -1377,7 +1393,7 @@ export default function ManageCampaignsScreen() {
                   </Text>
                   <Text className="text-[11px] mt-0.5 text-center text-slate-500 dark:text-slate-400">
                     {pickerTarget === 'campaignVideo'
-                      ? 'Record video with camera'
+                      ? tr('कैमरा से वीडियो रिकॉर्ड करें', 'کیمرہ سے ویڈیو ریکارڈ کریں', 'Record video with camera')
                       : pickerTarget === 'mainImage'
                         ? t('admin.camera_cover_sub', 'Snap photo with camera')
                         : t('admin.camera_doc_sub', 'Scan document / receipt')}
@@ -1398,7 +1414,7 @@ export default function ManageCampaignsScreen() {
                   </Text>
                   <Text className="text-[11px] mt-0.5 text-center text-slate-500 dark:text-slate-400">
                     {pickerTarget === 'campaignVideo'
-                      ? 'Pick a video from gallery'
+                      ? tr('गैलरी से वीडियो चुनें', 'گیلری سے ویڈیو منتخب کریں', 'Pick a video from gallery')
                       : pickerTarget === 'mainImage'
                         ? t('admin.gallery_doc_sub', 'Pick single or multiple photos')
                         : t('admin.gallery_doc_sub', 'Pick multiple images/docs')}
