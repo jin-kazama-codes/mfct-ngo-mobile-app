@@ -22,6 +22,7 @@ import { useColorScheme } from 'nativewind';
 import * as ImagePicker from 'expo-image-picker';
 import {
   MONTHLY_EVENTS,
+  emitDonationsUpdated,
   emitFemaleMembersUpdated,
   useAppState,
 } from '../../../src/context/AppStateProvider';
@@ -44,7 +45,10 @@ import { uploadImageToSupabase } from '../../../src/services/storageService';
 import { getAccountDetails } from '../../../src/services/adminService';
 import { downloadFemaleMemberSlipPdf } from '../../../src/services/receiptPdfService';
 import {
+  cancelMobileRazorpaySubscription,
+  isAutopayActiveStatus,
   startMobileRazorpayPayment,
+  startMobileRazorpaySubscription,
   RazorpayCancelledError,
   VerifiedMobileRazorpayPayment,
 } from '../../../src/services/razorpayService';
@@ -276,8 +280,8 @@ export default function FemaleMembersScreen() {
         newStatus === 'approved'
           ? tr('महिला सदस्य सत्यापित हो गई', 'خاتون ممبر کی تصدیق ہو گئی', 'Female member verified successfully')
           : newStatus === 'rejected'
-          ? tr('महिला सदस्य अस्वीकृत कर दी गई', 'خاتون ممبر مسترد کر دی گئی', 'Female member marked as rejected')
-          : tr('स्थिति समीक्षाधीन पर सेट की गई', 'حیثیت زیر جائزہ پر سیٹ کی گئی', 'Status set back to pending review')
+            ? tr('महिला सदस्य अस्वीकृत कर दी गई', 'خاتون ممبر مسترد کر دی گئی', 'Female member marked as rejected')
+            : tr('स्थिति समीक्षाधीन पर सेट की गई', 'حیثیت زیر جائزہ پر سیٹ کی گئی', 'Status set back to pending review')
       );
       await loadData();
     } catch (err: any) {
@@ -416,7 +420,7 @@ export default function FemaleMembersScreen() {
           payment_screenshot_url: finalScreenshotUrl,
         });
       } else {
-        await saveFemaleFamilyMember({
+        const createdMember = await saveFemaleFamilyMember({
           user_id: activeUser?.id || '',
           name: name.trim(),
           relation,
@@ -435,6 +439,40 @@ export default function FemaleMembersScreen() {
           payment_screenshot_url: paymentProof ? '' : finalScreenshotUrl,
           status: 'pending',
         });
+
+        if (monthlyPayment === 'yes' && createdMember?.id && activeUser?.id) {
+          try {
+            await startMobileRazorpaySubscription({
+              targetType: 'female',
+              userId: activeUser.id,
+              femaleMemberId: createdMember.id,
+              deferDays: 30,
+              description: `MFCT Family Member AutoPay (${name.trim()}) - ₹50/month`,
+              notes: {
+                femaleMemberId: createdMember.id,
+                femaleMemberName: name.trim(),
+                relation,
+              },
+              prefill: {
+                name: activeUser.name || name.trim(),
+                contact: phone.trim() || activeUser.phone || '',
+                email: activeUser.email || '',
+              },
+            });
+          } catch (autoErr: any) {
+            await updateFemaleFamilyMember(createdMember.id, { monthly_payment: 'no' }).catch(() => {});
+            Alert.alert(
+              tr('ऑटो-पे सूचना', 'آٹو پے اطلاع', 'AutoPay Notice'),
+              autoErr instanceof RazorpayCancelledError
+                ? tr(
+                    'महिला सदस्य जुड़ गई है। ₹50 ऑटो-पे रद्द किया गया—आप बाद में कार्ड से चालू कर सकते हैं।',
+                    'خاتون رکن شامل ہو گئیں۔ ₹50 آٹو پے منسوخ—آپ بعد میں آن کر سکتے ہیں۔',
+                    'Female member added! ₹50 AutoPay setup was cancelled—you can enable it later from the card.'
+                  )
+                : autoErr?.message || 'Female member added, but AutoPay setup was skipped.'
+            );
+          }
+        }
       }
 
       setModalVisible(false);
@@ -471,7 +509,100 @@ export default function FemaleMembersScreen() {
 
   const handleToggleFemaleMonthly = async (member: FemaleFamilyMember) => {
     if (updatingMonthlyId) return;
-    const nextVal: 'yes' | 'no' = member.monthly_payment === 'yes' ? 'no' : 'yes';
+    const isCurrentlyOn = member.monthly_payment === 'yes';
+    const isOwner = member.user_id === activeUser?.id;
+
+    if (!isCurrentlyOn && isOwner && activeUser?.id) {
+      setUpdatingMonthlyId(member.id);
+      try {
+        const mSt = getFemaleMemberMonthlyStatus(member, donations);
+        const verified = await startMobileRazorpaySubscription({
+          targetType: 'female',
+          userId: activeUser.id,
+          femaleMemberId: member.id,
+          deferDays: mSt.status === 'paid' ? 30 : 0,
+          description: `MFCT Family Member AutoPay (${member.name}) - ₹50/month`,
+          notes: {
+            femaleMemberId: member.id,
+            femaleMemberName: member.name,
+            relation: member.relation,
+          },
+          prefill: {
+            name: activeUser.name || member.name,
+            contact: member.phone || activeUser.phone || '',
+            email: activeUser.email || '',
+          },
+        });
+        setMembers((prev) =>
+          prev.map((m) =>
+            m.id === member.id
+              ? {
+                  ...m,
+                  monthly_payment: 'yes',
+                  razorpay_subscription_id: verified.subscriptionId,
+                  razorpay_plan_id: verified.planId,
+                  autopay_status: verified.subscriptionStatus,
+                  autopay_next_charge_at: verified.nextChargeAt || undefined,
+                }
+              : m
+          )
+        );
+        emitFemaleMembersUpdated();
+        emitDonationsUpdated();
+        await loadData();
+      } catch (err: any) {
+        if (!(err instanceof RazorpayCancelledError)) {
+          Alert.alert('Error', err?.message || 'Failed to enable female AutoPay.');
+        }
+      } finally {
+        setUpdatingMonthlyId(null);
+      }
+      return;
+    }
+
+    const hasSub = isAutopayActiveStatus(member.autopay_status) || Boolean(member.razorpay_subscription_id);
+    if (isCurrentlyOn && hasSub) {
+      Alert.alert(
+        tr('ऑटो-पे बंद करें?', 'آٹو پے بند کریں؟', 'Cancel AutoPay?'),
+        tr(
+          `क्या आप ${member.name} का ₹50/माह ऑटो-पे बंद करना चाहते हैं?`,
+          `کیا آپ ${member.name} کا ₹50/ماہ آٹو پے بند کرنا چاہتے ہیں؟`,
+          `Cancel automatic ₹50/month AutoPay for ${member.name}?`
+        ),
+        [
+          { text: tr('नहीं', 'نہیں', 'Keep Active'), style: 'cancel' },
+          {
+            text: tr('हाँ, बंद करें', 'ہاں، بند کریں', 'Cancel AutoPay'),
+            style: 'destructive',
+            onPress: async () => {
+              setUpdatingMonthlyId(member.id);
+              try {
+                await cancelMobileRazorpaySubscription({
+                  targetType: 'female',
+                  userId: member.user_id || activeUser?.id || '',
+                  femaleMemberId: member.id,
+                  subscriptionId: member.razorpay_subscription_id,
+                });
+                setMembers((prev) =>
+                  prev.map((m) =>
+                    m.id === member.id ? { ...m, monthly_payment: 'no', autopay_status: 'cancelled' } : m
+                  )
+                );
+                emitFemaleMembersUpdated();
+                emitDonationsUpdated();
+              } catch (err: any) {
+                Alert.alert('Error', err?.message || 'Failed to cancel AutoPay.');
+              } finally {
+                setUpdatingMonthlyId(null);
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    const nextVal: 'yes' | 'no' = isCurrentlyOn ? 'no' : 'yes';
     setUpdatingMonthlyId(member.id);
     try {
       await updateFemaleFamilyMember(member.id, { monthly_payment: nextVal });
@@ -702,8 +833,8 @@ export default function FemaleMembersScreen() {
                       {isApproved
                         ? tr('सत्यापित', 'تصدیق شدہ', 'Verified')
                         : isRejected
-                        ? tr('अस्वीकृत', 'مسترد', 'Rejected')
-                        : tr('प्रक्रियाधीन', 'زیر جائزہ', 'Pending')}
+                          ? tr('अस्वीकृत', 'مسترد', 'Rejected')
+                          : tr('प्रक्रियाधीन', 'زیر جائزہ', 'Pending')}
                     </Text>
                   </View>
                 </View>
@@ -826,6 +957,31 @@ export default function FemaleMembersScreen() {
                           </Text>
                         </View>
                       ) : null}
+
+                      {member.user_id === activeUser?.id && (
+                        <View style={s.detailRow}>
+                          <Text style={[s.detailLabel, { color: textSec }]}>AutoPay:</Text>
+                          {isAutopayActiveStatus(member.autopay_status) ? (
+                            <Text style={[s.detailVal, { color: '#10b981', fontWeight: '800' }]}>
+                              {tr('सक्रिय ✓ (₹50/माह)', 'فعال ✓ (₹50/ماہ)', 'Active ✓ (₹50/mo)')}
+                            </Text>
+                          ) : member.status === 'approved' ? (
+                            <TouchableOpacity
+                              onPress={() => void handleToggleFemaleMonthly({ ...member, monthly_payment: 'no' })}
+                              disabled={updatingMonthlyId === member.id}
+                              style={{ backgroundColor: '#059669', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                            >
+                              <Text style={{ color: '#fff', fontSize: 11, fontWeight: '800' }}>
+                                {tr('₹50 AutoPay चालू करें', '₹50 AutoPay آن کریں', 'Enable ₹50 AutoPay')}
+                              </Text>
+                            </TouchableOpacity>
+                          ) : (
+                            <Text style={[s.detailVal, { color: textSec }]}>
+                              {tr('KYC के बाद उपलब्ध', 'KYC کے بعد دستیاب', 'Available after KYC')}
+                            </Text>
+                          )}
+                        </View>
+                      )}
                     </>
                   )}
 

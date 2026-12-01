@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   DeviceEventEmitter,
   StyleSheet,
   Switch,
@@ -22,11 +23,18 @@ import {
   ShieldAlert,
   UserCheck,
   Users,
+  Zap,
 } from 'lucide-react-native';
 import { Donation, FemaleFamilyMember, Language, User } from '../types';
 import { getDonations } from '../services/donationService';
 import { getFemaleFamilyMembers } from '../services/memberService';
 import { updateUser } from '../services/userService';
+import {
+  cancelMobileRazorpaySubscription,
+  isAutopayActiveStatus,
+  RazorpayCancelledError,
+  startMobileRazorpaySubscription,
+} from '../services/razorpayService';
 import {
   MONTHLY_EVENTS,
   emitDonationsUpdated,
@@ -72,6 +80,7 @@ export const MonthlyPaymentStatusCard: React.FC<MonthlyPaymentStatusCardProps> =
   const [femaleMembers, setFemaleMembers] = useState<FemaleFamilyMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingPrimaryToggle, setUpdatingPrimaryToggle] = useState(false);
+  const [updatingFemaleAutopayId, setUpdatingFemaleAutopayId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user?.id) return;
@@ -129,26 +138,158 @@ export const MonthlyPaymentStatusCard: React.FC<MonthlyPaymentStatusCardProps> =
     [summary.currentMonthKey, lang]
   );
 
-  const handleTogglePrimaryMonthly = async (val: boolean) => {
+  const isPrimaryAutopayActive = isAutopayActiveStatus(user?.autopayStatus ?? user?.autopay_status);
+
+  const enablePrimaryAutopayFlow = async () => {
     if (!user?.id || updatingPrimaryToggle) return;
-    const nextStr = val ? 'yes' : 'no';
     setUpdatingPrimaryToggle(true);
     try {
-      await updateUser(user.id, {
-        monthlyPayment: nextStr,
-        monthly_payment: nextStr,
+      const verified = await startMobileRazorpaySubscription({
+        targetType: 'primary',
+        userId: user.id,
+        deferDays: summary.primary.status === 'paid' ? 30 : 0,
+        description: 'MFCT Primary Member Monthly AutoPay (₹100/month)',
+        notes: {
+          memberName: user.name || '',
+          membershipId: user.membershipId || '',
+        },
+        prefill: {
+          name: user.name || '',
+          contact: user.phone || '',
+          email: user.email || '',
+        },
       });
+      const updatedUserPatch: Partial<User> = {
+        monthlyPayment: 'yes',
+        monthly_payment: 'yes',
+        razorpaySubscriptionId: verified.subscriptionId,
+        razorpay_subscription_id: verified.subscriptionId,
+        razorpayPlanId: verified.planId,
+        razorpay_plan_id: verified.planId,
+        autopayStatus: verified.subscriptionStatus,
+        autopay_status: verified.subscriptionStatus,
+        autopayNextChargeAt: verified.nextChargeAt || undefined,
+        autopay_next_charge_at: verified.nextChargeAt || undefined,
+      };
       await handleUpdateActiveUser({
         ...user,
-        monthlyPayment: nextStr,
-        monthly_payment: nextStr,
+        ...updatedUserPatch,
       });
-      emitUserUpdated({ id: user.id, monthlyPayment: nextStr, monthly_payment: nextStr });
+      emitUserUpdated({ id: user.id, ...updatedUserPatch });
       emitDonationsUpdated();
-    } catch (err) {
-      console.warn('Failed to toggle user monthly payment:', err);
+      await loadData();
+      Alert.alert(
+        tr('ऑटो-पे सक्रिय', 'آٹو پے فعال', 'AutoPay Active'),
+        tr('₹100/माह का ऑटो-पे सफलतापूर्वक सेट हो गया है।', '₹100/ماہ آٹو پے کامیابی سے سیٹ ہو گیا ہے۔', 'Automatic ₹100/month AutoPay is now active.')
+      );
+    } catch (err: any) {
+      if (err instanceof RazorpayCancelledError) {
+        Alert.alert(
+          tr('रद्द किया गया', 'منسوخ', 'Cancelled'),
+          tr('ऑटो-पे सेटअप रद्द किया गया।', 'آٹو پے سیٹ اپ منسوخ کر دیا گیا۔', 'AutoPay setup was cancelled.')
+        );
+      } else {
+        Alert.alert(tr('त्रुटि', 'خرابی', 'Error'), err?.message || 'Failed to enable AutoPay.');
+      }
     } finally {
       setUpdatingPrimaryToggle(false);
+    }
+  };
+
+  const handleTogglePrimaryMonthly = async (val: boolean) => {
+    if (!user?.id || updatingPrimaryToggle) return;
+    if (val) {
+      await enablePrimaryAutopayFlow();
+      return;
+    }
+
+    const subId = (user.razorpaySubscriptionId ?? user.razorpay_subscription_id ?? '').trim();
+    const runDisable = async () => {
+      setUpdatingPrimaryToggle(true);
+      try {
+        if (isPrimaryAutopayActive || subId) {
+          await cancelMobileRazorpaySubscription({
+            targetType: 'primary',
+            userId: user.id,
+            subscriptionId: subId || undefined,
+          });
+        } else {
+          await updateUser(user.id, {
+            monthlyPayment: 'no',
+            monthly_payment: 'no',
+          });
+        }
+        const patch: Partial<User> = {
+          monthlyPayment: 'no',
+          monthly_payment: 'no',
+          autopayStatus: isPrimaryAutopayActive || subId ? 'cancelled' : (user.autopayStatus ?? user.autopay_status),
+          autopay_status: isPrimaryAutopayActive || subId ? 'cancelled' : (user.autopay_status ?? user.autopayStatus),
+          autopayNextChargeAt: undefined,
+          autopay_next_charge_at: undefined,
+        };
+        await handleUpdateActiveUser({
+          ...user,
+          ...patch,
+        });
+        emitUserUpdated({ id: user.id, ...patch });
+        emitDonationsUpdated();
+        await loadData();
+      } catch (err: any) {
+        Alert.alert(tr('त्रुटि', 'خرابی', 'Error'), err?.message || 'Failed to disable AutoPay.');
+      } finally {
+        setUpdatingPrimaryToggle(false);
+      }
+    };
+
+    if (isPrimaryAutopayActive || subId) {
+      Alert.alert(
+        tr('ऑटो-पे बंद करें?', 'آٹو پے بند کریں؟', 'Cancel AutoPay?'),
+        tr(
+          'क्या आप ₹100/माह का स्वचालित भुगतान (AutoPay) बंद करना चाहते हैं?',
+          'کیا آپ ₹100/ماہ آٹو پے بند کرنا چاہتے ہیں؟',
+          'Do you want to cancel your automatic ₹100/month AutoPay?'
+        ),
+        [
+          { text: tr('नहीं', 'نہیں', 'Keep Active'), style: 'cancel' },
+          { text: tr('हाँ, बंद करें', 'ہاں، بند کریں', 'Cancel AutoPay'), style: 'destructive', onPress: () => void runDisable() },
+        ]
+      );
+      return;
+    }
+
+    await runDisable();
+  };
+
+  const handleEnableFemaleAutopay = async (member: FemaleFamilyMember, isPaidThisMonth: boolean) => {
+    if (!user?.id || updatingFemaleAutopayId) return;
+    setUpdatingFemaleAutopayId(member.id);
+    try {
+      await startMobileRazorpaySubscription({
+        targetType: 'female',
+        userId: user.id,
+        femaleMemberId: member.id,
+        deferDays: isPaidThisMonth ? 30 : 0,
+        description: `MFCT Family Member AutoPay (${member.name}) - ₹50/month`,
+        notes: {
+          femaleMemberId: member.id,
+          femaleMemberName: member.name,
+          relation: member.relation,
+        },
+        prefill: {
+          name: user.name || member.name || '',
+          contact: member.phone || user.phone || '',
+          email: user.email || '',
+        },
+      });
+      DeviceEventEmitter.emit(MONTHLY_EVENTS.FEMALE_MEMBERS_UPDATED);
+      emitDonationsUpdated();
+      await loadData();
+    } catch (err: any) {
+      if (!(err instanceof RazorpayCancelledError)) {
+        Alert.alert(tr('त्रुटि', 'خرابی', 'Error'), err?.message || 'Failed to enable female AutoPay.');
+      }
+    } finally {
+      setUpdatingFemaleAutopayId(null);
     }
   };
 
@@ -362,6 +503,22 @@ export const MonthlyPaymentStatusCard: React.FC<MonthlyPaymentStatusCardProps> =
                   )}
                 </View>
 
+                {isPrimaryAutopayActive ? (
+                  <View style={[s.pill, { backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ecfdf5', borderColor: '#10b98140', marginRight: 6 }]}>
+                    <Zap color="#10b981" size={11} />
+                    <Text style={[s.pillText, { color: '#10b981' }]}>AutoPay</Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    onPress={() => void enablePrimaryAutopayFlow()}
+                    disabled={updatingPrimaryToggle}
+                    style={[s.miniPayBtn, { backgroundColor: '#059669', marginRight: 6 }]}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={s.miniPayBtnText}>{tr('AutoPay चालू करें', 'AutoPay آن کریں', 'Enable AutoPay')}</Text>
+                  </TouchableOpacity>
+                )}
+
                 {renderStatusPill(summary.primary.status)}
 
                 {variant === 'full' && summary.primary.status === 'due' && (
@@ -444,6 +601,21 @@ export const MonthlyPaymentStatusCard: React.FC<MonthlyPaymentStatusCardProps> =
                   </View>
 
                   <View style={s.femaleRight}>
+                    {isAutopayActiveStatus(fs.member.autopay_status) ? (
+                      <View style={[s.pill, { backgroundColor: isDark ? 'rgba(16,185,129,0.18)' : '#ecfdf5', borderColor: '#10b98140', marginRight: 6 }]}>
+                        <Zap color="#10b981" size={10} />
+                        <Text style={[s.pillText, { color: '#10b981' }]}>Auto</Text>
+                      </View>
+                    ) : fs.member.status === 'approved' ? (
+                      <TouchableOpacity
+                        onPress={() => void handleEnableFemaleAutopay(fs.member, fs.status === 'paid')}
+                        disabled={updatingFemaleAutopayId === fs.member.id}
+                        style={[s.miniPayBtn, { backgroundColor: '#059669', marginRight: 6 }]}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={s.miniPayBtnText}>Auto</Text>
+                      </TouchableOpacity>
+                    ) : null}
                     {renderStatusPill(fs.status)}
                     {variant === 'full' && fs.status === 'due' && (
                       <TouchableOpacity
