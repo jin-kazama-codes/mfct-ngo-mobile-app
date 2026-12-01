@@ -12,11 +12,12 @@ import { useAppState } from '../../src/context/AppStateProvider';
 import { AccountDetails, Community, User } from '../../src/types';
 import { getCommunities } from '../../src/services/communityService';
 import { getAccountDetails } from '../../src/services/adminService';
-import { createUser } from '../../src/services/userService';
+import { createUser, updateUser } from '../../src/services/userService';
 import { uploadImageToSupabase } from '../../src/services/storageService';
 import { hashPassword } from '../../src/lib/auth';
 import {
     startMobileRazorpayPayment,
+    startMobileRazorpaySubscription,
     RazorpayCancelledError,
     VerifiedMobileRazorpayPayment,
 } from '../../src/services/razorpayService';
@@ -495,8 +496,8 @@ export default function SignUpScreen() {
             console.warn('Image picker error:', err);
             showToast(tr('मीडिया खोलने में विफल।', 'میڈیا کھولنے میں ناکام۔', 'Failed to open media.'), 'error');
         } finally {
-            await AsyncStorage.removeItem('@camera_launch_origin').catch(() => {});
-            await AsyncStorage.removeItem('@camera_active_target').catch(() => {});
+            await AsyncStorage.removeItem('@camera_launch_origin').catch(() => { });
+            await AsyncStorage.removeItem('@camera_active_target').catch(() => { });
         }
     };
 
@@ -744,7 +745,50 @@ export default function SignUpScreen() {
             };
 
             const created = await createUser({ ...newMember });
-            const finalUser = created || newMember;
+            let finalUser = created || newMember;
+
+            if (monthlyPayment === 'yes' && finalUser.id) {
+                try {
+                    const verifiedSub = await startMobileRazorpaySubscription({
+                        targetType: 'primary',
+                        userId: finalUser.id,
+                        deferDays: 30,
+                        description: 'MFCT Monthly AutoPay Setup (₹100/month starting next month)',
+                        notes: {
+                            memberName: fullName.trim(),
+                            phone: phone.trim(),
+                            communityId: activeCommunity.id,
+                        },
+                        prefill: {
+                            name: fullName.trim(),
+                            contact: phone.trim(),
+                            email: email.trim().toLowerCase(),
+                        },
+                    });
+                    finalUser = {
+                        ...finalUser,
+                        monthlyPayment: 'yes',
+                        monthly_payment: 'yes',
+                        razorpaySubscriptionId: verifiedSub.subscriptionId,
+                        razorpay_subscription_id: verifiedSub.subscriptionId,
+                        autopayStatus: verifiedSub.subscriptionStatus,
+                        autopay_status: verifiedSub.subscriptionStatus,
+                    };
+                } catch (autoErr: any) {
+                    await updateUser(finalUser.id, { monthlyPayment: 'no', monthly_payment: 'no' }).catch(() => {});
+                    finalUser = { ...finalUser, monthlyPayment: 'no', monthly_payment: 'no' };
+                    showToast(
+                        autoErr instanceof RazorpayCancelledError
+                            ? tr(
+                                'पंजीकरण पूर्ण हुआ! ऑटो-पे रद्द किया गया—आप प्रोफ़ाइल से कभी भी चालू कर सकते हैं।',
+                                'رجسٹریشن مکمل! آٹو پے منسوخ—آپ پروفائل سے کسی بھی وقت آن کر سکتے ہیں۔',
+                                'Registration complete! AutoPay cancelled—you can enable it anytime from your profile.'
+                            )
+                            : autoErr?.message || 'Registration complete! You can enable AutoPay from your profile.',
+                        'error'
+                    );
+                }
+            }
 
             setRegisteredUser(finalUser);
             setStep(3);

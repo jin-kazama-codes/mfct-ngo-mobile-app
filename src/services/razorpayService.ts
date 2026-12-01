@@ -280,8 +280,8 @@ export async function startMobileRazorpayPayment(params: {
           reject(
             new Error(
               failure?.error?.description ||
-                failure?.error?.reason ||
-                'Payment failed. Please try again.'
+              failure?.error?.reason ||
+              'Payment failed. Please try again.'
             )
           )
         );
@@ -326,9 +326,9 @@ export async function startMobileRazorpayPayment(params: {
         const reason = String(errPayload?.reason || '');
         const desc = String(
           errPayload?.description ||
-            reason ||
-            sdkErr?.message ||
-            'Payment failed or was cancelled.'
+          reason ||
+          sdkErr?.message ||
+          'Payment failed or was cancelled.'
         );
         const isCancelled =
           code === 0 ||
@@ -404,5 +404,320 @@ export async function startMobileRazorpayPayment(params: {
     signature: rzpSignature,
     expectedAmountINR: amountINR,
   });
+}
+
+export type RazorpaySubscriptionTarget = 'primary' | 'female';
+
+export interface VerifiedMobileRazorpaySubscription {
+  subscriptionId: string;
+  paymentId: string;
+  signature: string;
+  planId: string;
+  subscriptionStatus: string;
+  amountINR: number;
+  paidAmountINR: number;
+  method: string;
+  paymentMethodLabel: string;
+  nextChargeAt: string | null;
+}
+
+export function isAutopayActiveStatus(status?: string | null): boolean {
+  const s = (status || '').trim().toLowerCase();
+  return s === 'authenticated' || s === 'active';
+}
+
+async function verifySubscriptionWithBackend(params: {
+  subscriptionId: string;
+  paymentId: string;
+  signature: string;
+  targetType: RazorpaySubscriptionTarget;
+  userId: string;
+  femaleMemberId?: string;
+}): Promise<VerifiedMobileRazorpaySubscription> {
+  const verifiedData = await postRazorpayApi<{
+    verified?: boolean;
+    subscriptionId?: string;
+    paymentId?: string;
+    planId?: string;
+    subscriptionStatus?: string;
+    amountINR?: number;
+    paidAmountINR?: number;
+    method?: string;
+    paymentMethodLabel?: string;
+    nextChargeAt?: string | null;
+  }>(
+    '/api/razorpay/verify-subscription',
+    {
+      razorpay_subscription_id: params.subscriptionId,
+      razorpay_payment_id: params.paymentId,
+      razorpay_signature: params.signature,
+      targetType: params.targetType,
+      userId: params.userId,
+      femaleMemberId: params.femaleMemberId,
+    },
+    'Razorpay AutoPay subscription verification failed.'
+  );
+
+  if (!verifiedData?.verified) {
+    throw new Error('Razorpay AutoPay subscription verification failed.');
+  }
+
+  return {
+    subscriptionId: String(verifiedData.subscriptionId || params.subscriptionId),
+    paymentId: String(verifiedData.paymentId || params.paymentId),
+    signature: params.signature,
+    planId: String(verifiedData.planId || ''),
+    subscriptionStatus: String(verifiedData.subscriptionStatus || 'active'),
+    amountINR: Number(verifiedData.amountINR ?? (params.targetType === 'female' ? 50 : 100)),
+    paidAmountINR: Number(verifiedData.paidAmountINR ?? 0),
+    method: String(verifiedData.method || 'upi'),
+    paymentMethodLabel: String(verifiedData.paymentMethodLabel || 'Razorpay AutoPay'),
+    nextChargeAt: verifiedData.nextChargeAt ?? null,
+  };
+}
+
+export async function startMobileRazorpaySubscription(params: {
+  targetType: RazorpaySubscriptionTarget;
+  userId: string;
+  femaleMemberId?: string;
+  description: string;
+  deferDays?: number;
+  prefill?: {
+    name?: string;
+    contact?: string;
+    email?: string;
+  };
+  notes?: Record<string, string>;
+}): Promise<VerifiedMobileRazorpaySubscription> {
+  const subData = await postRazorpayApi<{
+    subscriptionId?: string;
+    planId?: string;
+    keyId?: string;
+    amountINR?: number;
+  }>(
+    '/api/razorpay/create-subscription',
+    {
+      targetType: params.targetType,
+      userId: params.userId,
+      femaleMemberId: params.femaleMemberId,
+      deferDays: params.deferDays,
+      notes: params.notes,
+    },
+    'Could not start Razorpay AutoPay setup. Please try again.'
+  );
+
+  if (!subData?.subscriptionId || !subData?.keyId) {
+    throw new Error('Could not start Razorpay AutoPay. Incomplete subscription payload returned.');
+  }
+
+  const { subscriptionId, keyId, amountINR = params.targetType === 'female' ? 50 : 100 } = subData;
+
+  // 1. Expo Web flow
+  if (Platform.OS === 'web') {
+    const loaded = await loadWebCheckoutScript();
+    const win = typeof window !== 'undefined' ? (window as any) : null;
+    if (!loaded || !win?.Razorpay) {
+      throw new Error('Unable to load Razorpay Checkout in browser.');
+    }
+
+    return new Promise<VerifiedMobileRazorpaySubscription>((resolve, reject) => {
+      let settled = false;
+      const done = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        fn();
+      };
+
+      const rzp = new win.Razorpay({
+        key: keyId,
+        subscription_id: subscriptionId,
+        name: 'Mohammad Faeem Charitable Trust',
+        description: params.description,
+        image: `${RAZORPAY_API_BASE_URL}/mfct-logo.png`,
+        prefill: {
+          name: params.prefill?.name || '',
+          contact: params.prefill?.contact || '',
+          email: params.prefill?.email || '',
+        },
+        notes: params.notes || {},
+        theme: { color: '#0f3322' },
+        handler: async (response: {
+          razorpay_subscription_id?: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verified = await verifySubscriptionWithBackend({
+              subscriptionId: response.razorpay_subscription_id || subscriptionId,
+              paymentId: response.razorpay_payment_id,
+              signature: response.razorpay_signature,
+              targetType: params.targetType,
+              userId: params.userId,
+              femaleMemberId: params.femaleMemberId,
+            });
+            done(() => resolve(verified));
+          } catch (err: any) {
+            done(() => reject(new Error(err?.message || 'AutoPay verification failed.')));
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            done(() => reject(new RazorpayCancelledError()));
+          },
+        },
+      });
+
+      rzp.on('payment.failed', (failure: any) => {
+        done(() =>
+          reject(
+            new Error(
+              failure?.error?.description ||
+                failure?.error?.reason ||
+                'AutoPay authorization failed. Please try again.'
+            )
+          )
+        );
+      });
+
+      rzp.open();
+    });
+  }
+
+  // 2. Native Android / iOS Razorpay SDK
+  if (isNativeRazorpaySdkAvailable()) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const rzpModule = require('react-native-razorpay');
+    const RazorpayCheckout = rzpModule?.default || rzpModule;
+    if (RazorpayCheckout && typeof RazorpayCheckout.open === 'function') {
+      let sdkResult: {
+        razorpay_subscription_id?: string;
+        razorpay_payment_id?: string;
+        razorpay_signature?: string;
+      };
+
+      try {
+        sdkResult = await RazorpayCheckout.open({
+          description: params.description,
+          image: `${RAZORPAY_API_BASE_URL}/mfct-logo.png`,
+          key: keyId,
+          name: 'Mohammad Faeem Charitable Trust',
+          subscription_id: subscriptionId,
+          prefill: {
+            email: params.prefill?.email || '',
+            contact: params.prefill?.contact || '',
+            name: params.prefill?.name || '',
+          },
+          notes: params.notes || {},
+          theme: { color: '#0f3322' },
+        });
+      } catch (sdkErr: any) {
+        const errPayload = sdkErr?.error || sdkErr || {};
+        const code = errPayload?.code;
+        const reason = String(errPayload?.reason || '');
+        const desc = String(
+          errPayload?.description ||
+            reason ||
+            sdkErr?.message ||
+            'AutoPay authorization failed or was cancelled.'
+        );
+        const isCancelled =
+          code === 0 ||
+          code === '0' ||
+          /cancel/i.test(desc) ||
+          /cancel/i.test(reason);
+
+        if (isCancelled) {
+          throw new RazorpayCancelledError();
+        }
+        throw new Error(desc);
+      }
+
+      const sdkSubId = String(sdkResult?.razorpay_subscription_id || subscriptionId || '');
+      const sdkPaymentId = String(sdkResult?.razorpay_payment_id || '');
+      const sdkSignature = String(sdkResult?.razorpay_signature || '');
+      if (!sdkPaymentId || !sdkSignature) {
+        throw new Error('Incomplete Razorpay AutoPay response returned from SDK.');
+      }
+
+      return verifySubscriptionWithBackend({
+        subscriptionId: sdkSubId,
+        paymentId: sdkPaymentId,
+        signature: sdkSignature,
+        targetType: params.targetType,
+        userId: params.userId,
+        femaleMemberId: params.femaleMemberId,
+      });
+    }
+  }
+
+  // 3. Fallback hosted checkout bridge via expo-web-browser (Expo Go)
+  const redirectUrl = Linking.createURL('razorpay-callback');
+  const query = new URLSearchParams({
+    subscriptionId,
+    amount: String(Math.round(amountINR * 100)),
+    keyId,
+    targetType: params.targetType,
+    userId: params.userId,
+    femaleMemberId: params.femaleMemberId || '',
+    description: params.description,
+    prefillName: params.prefill?.name || '',
+    prefillContact: params.prefill?.contact || '',
+    prefillEmail: params.prefill?.email || '',
+    redirectUrl,
+  });
+
+  const checkoutUrl = `${RAZORPAY_API_BASE_URL}/razorpay-checkout?${query.toString()}`;
+  const authResult = await WebBrowser.openAuthSessionAsync(checkoutUrl, redirectUrl, {
+    showTitle: true,
+    toolbarColor: '#0f3322',
+    controlsColor: '#f0c868',
+  });
+
+  if (authResult.type !== 'success' || !('url' in authResult) || !authResult.url) {
+    throw new RazorpayCancelledError();
+  }
+
+  const callbackParams = extractCallbackParams(authResult.url);
+  if (callbackParams.status === 'cancelled') {
+    throw new RazorpayCancelledError();
+  }
+  if (callbackParams.status === 'failed') {
+    throw new Error(callbackParams.error || 'AutoPay authorization failed. Please try again.');
+  }
+
+  const rzpSubId = callbackParams.razorpay_subscription_id || subscriptionId;
+  const rzpPaymentId = callbackParams.razorpay_payment_id || '';
+  const rzpSignature = callbackParams.razorpay_signature || '';
+
+  if (callbackParams.status !== 'success' || !rzpSubId || !rzpPaymentId || !rzpSignature) {
+    throw new Error('Incomplete Razorpay AutoPay response returned from checkout.');
+  }
+
+  return verifySubscriptionWithBackend({
+    subscriptionId: rzpSubId,
+    paymentId: rzpPaymentId,
+    signature: rzpSignature,
+    targetType: params.targetType,
+    userId: params.userId,
+    femaleMemberId: params.femaleMemberId,
+  });
+}
+
+export async function cancelMobileRazorpaySubscription(params: {
+  targetType: RazorpaySubscriptionTarget;
+  userId: string;
+  femaleMemberId?: string;
+  subscriptionId?: string;
+}): Promise<void> {
+  await postRazorpayApi(
+    '/api/razorpay/cancel-subscription',
+    {
+      targetType: params.targetType,
+      userId: params.userId,
+      femaleMemberId: params.femaleMemberId,
+      subscriptionId: params.subscriptionId,
+    },
+    'Failed to cancel Razorpay AutoPay subscription.'
+  );
 }
 

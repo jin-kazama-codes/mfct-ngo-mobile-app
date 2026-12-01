@@ -135,6 +135,14 @@ function mapRow(row: Record<string, unknown>): User {
     monthly_payment_date: (row.monthly_payment_date ?? row.monthlyPaymentDate) as string | undefined,
     monthlyPaymentAmount: (row.monthly_payment_amount ?? row.monthlyPaymentAmount) as number | undefined,
     monthly_payment_amount: (row.monthly_payment_amount ?? row.monthlyPaymentAmount) as number | undefined,
+    razorpaySubscriptionId: (row.razorpay_subscription_id ?? row.razorpaySubscriptionId) as string | undefined,
+    razorpay_subscription_id: (row.razorpay_subscription_id ?? row.razorpaySubscriptionId) as string | undefined,
+    razorpayPlanId: (row.razorpay_plan_id ?? row.razorpayPlanId) as string | undefined,
+    razorpay_plan_id: (row.razorpay_plan_id ?? row.razorpayPlanId) as string | undefined,
+    autopayStatus: (row.autopay_status ?? row.autopayStatus) as string | undefined,
+    autopay_status: (row.autopay_status ?? row.autopayStatus) as string | undefined,
+    autopayNextChargeAt: (row.autopay_next_charge_at ?? row.autopayNextChargeAt) as string | undefined,
+    autopay_next_charge_at: (row.autopay_next_charge_at ?? row.autopayNextChargeAt) as string | undefined,
   };
 }
 
@@ -441,6 +449,18 @@ export async function updateUser(
   }
   if (updates.monthlyPaymentAmount !== undefined || updates.monthly_payment_amount !== undefined) {
     payload.monthly_payment_amount = updates.monthlyPaymentAmount ?? updates.monthly_payment_amount;
+  }
+  if (updates.razorpaySubscriptionId !== undefined || updates.razorpay_subscription_id !== undefined) {
+    payload.razorpay_subscription_id = updates.razorpaySubscriptionId ?? updates.razorpay_subscription_id;
+  }
+  if (updates.razorpayPlanId !== undefined || updates.razorpay_plan_id !== undefined) {
+    payload.razorpay_plan_id = updates.razorpayPlanId ?? updates.razorpay_plan_id;
+  }
+  if (updates.autopayStatus !== undefined || updates.autopay_status !== undefined) {
+    payload.autopay_status = updates.autopayStatus ?? updates.autopay_status;
+  }
+  if (updates.autopayNextChargeAt !== undefined || updates.autopay_next_charge_at !== undefined) {
+    payload.autopay_next_charge_at = updates.autopayNextChargeAt ?? updates.autopay_next_charge_at;
   }
 
   if (updates.password || updates.plainPassword) {

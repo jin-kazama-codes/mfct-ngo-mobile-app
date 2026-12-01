@@ -111,6 +111,14 @@ export interface User {
   monthly_payment_date?: string;
   monthlyPaymentAmount?: number;
   monthly_payment_amount?: number;
+  razorpaySubscriptionId?: string;
+  razorpay_subscription_id?: string;
+  razorpayPlanId?: string;
+  razorpay_plan_id?: string;
+  autopayStatus?: string;
+  autopay_status?: string;
+  autopayNextChargeAt?: string;
+  autopay_next_charge_at?: string;
 }
 
 export interface Community {
@@ -349,6 +357,10 @@ export interface FemaleFamilyMember {
   monthly_payment_date?: string;
   monthly_payment_amount?: number;
   last_monthly_utr?: string;
+  razorpay_subscription_id?: string;
+  razorpay_plan_id?: string;
+  autopay_status?: string;
+  autopay_next_charge_at?: string;
   created_at?: string;
   updated_at?: string;
 }
