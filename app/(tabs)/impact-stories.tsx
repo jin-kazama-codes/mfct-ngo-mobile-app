@@ -20,6 +20,7 @@ import {
   translateQuote,
 } from '../../src/lib/translateEntity';
 import { DynamicText } from '../../src/components/DynamicText';
+import AdMobBanner from '../../src/components/AdMobBanner';
 
 // Theme-adaptive Story Card Skeleton
 function StoryCardSkeleton() {
@@ -178,6 +179,7 @@ export default function ImpactStoriesScreen() {
           })}
         </View>
       )}
+      <AdMobBanner />
     </ScrollView>
   );
 }

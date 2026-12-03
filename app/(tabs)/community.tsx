@@ -25,6 +25,7 @@ import {
   translateCommunityName,
 } from '../../src/lib/translateEntity';
 import { useDynamicTranslatedText } from '../../src/lib/autoTranslate';
+import AdMobBanner from '../../src/components/AdMobBanner';
 import {
   Users,
   MapPin,
@@ -404,14 +405,15 @@ export default function CommunityScreen() {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.bg }}
-      contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#10b981']} />
-      }
-    >
+    <View style={{ flex: 1, backgroundColor: theme.bg }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#10b981']} />
+        }
+      >
       {/* Header Section */}
       <View style={{ marginBottom: 16 }}>
         <Text style={{ fontSize: 24, fontWeight: '900', color: theme.textMain, letterSpacing: -0.5 }}>
@@ -464,7 +466,9 @@ export default function CommunityScreen() {
           ))}
         </View>
       )}
-    </ScrollView>
+      </ScrollView>
+      <AdMobBanner style={{ marginVertical: 0 }} />
+    </View>
   );
 }
 
