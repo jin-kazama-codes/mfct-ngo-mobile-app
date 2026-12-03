@@ -33,6 +33,7 @@ import { getAllAnnouncements, Announcement } from '../../src/services/announceme
 import { submitContactMessage } from '../../src/services/contactService';
 import { getVideoUploads, filterHomeVideos } from '../../src/services/videoService';
 import { HomeVideosSection } from '../../src/components/HomeVideosSection';
+import AdMobBanner from '../../src/components/AdMobBanner';
 import {
   Campaign,
   Testimonial,
@@ -1422,6 +1423,10 @@ export default function HomeScreen() {
       {/* 3.5 FEATURED ADMIN VIDEOS (Shown only when uploaded by Admin)     */}
       {/* ══════════════════════════════════════════════════════════════════ */}
       <HomeVideosSection videos={videos} />
+
+      <View style={{ paddingHorizontal: 16, paddingBottom: 20 }}>
+        <AdMobBanner />
+      </View>
 
       {/* ══════════════════════════════════════════════════════════════════ */}
       {/* 4. ABOUT MFCT BANNER                                               */}

@@ -19,6 +19,7 @@ import {
   translateGalleryPhoto,
 } from '../../src/lib/translateEntity';
 import { DynamicText } from '../../src/components/DynamicText';
+import AdMobBanner from '../../src/components/AdMobBanner';
 
 const { width } = Dimensions.get('window');
 const ITEM_SIZE = (width - 44) / 2;
@@ -194,6 +195,8 @@ export default function GalleryScreen() {
           </View>
         )}
       </ScrollView>
+
+      <AdMobBanner style={{ marginVertical: 0 }} />
 
       {/* Full Photo Preview Modal */}
       <Modal

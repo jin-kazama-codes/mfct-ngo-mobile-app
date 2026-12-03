@@ -13,6 +13,7 @@ import { useColorScheme } from 'nativewind';
 import '../src/i18n';
 import { useTranslation } from 'react-i18next';
 import AppUpdateGate from '../src/components/AppUpdateGate';
+import { initMobileAds } from '../src/lib/mobileAdsInit';
 import * as Updates from 'expo-updates';
 export { ErrorBoundary } from 'expo-router';
 
@@ -28,6 +29,7 @@ function AppInit() {
   const { i18n } = useTranslation();
 
   useEffect(() => {
+    void initMobileAds();
     const restore = async () => {
       try {
         const [savedTheme, savedLang] = await Promise.all([

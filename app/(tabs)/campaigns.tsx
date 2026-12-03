@@ -22,6 +22,7 @@ import {
 } from '../../src/lib/translateEntity';
 import DynamicText from '../../src/components/DynamicText';
 import CampaignImageCarousel from '../../src/components/CampaignImageCarousel';
+import AdMobBanner from '../../src/components/AdMobBanner';
 
 const CATEGORIES = ['All', 'Urgent', 'Zakat', 'Sadqa', 'Fitra', 'Medical', 'Education', 'Food', 'Marriage', 'Janazah', 'Emergency Relief'];
 
@@ -330,6 +331,7 @@ export default function CampaignsScreen() {
           )}
         </ScrollView>
       )}
+      <AdMobBanner style={{ marginVertical: 0 }} />
     </View>
   );
 }

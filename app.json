@@ -2,7 +2,7 @@
   "expo": {
     "name": "MFCT Trust",
     "slug": "mfct-ngo",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/ngo-logo.png",
     "scheme": "mfcttrust",
@@ -17,7 +17,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mfct.trust",
-      "versionCode": 3,
+      "versionCode": 4,
       "largeHeap": true
     },
     "web": {
@@ -44,7 +44,13 @@
       ],
       "expo-sharing",
       "expo-web-browser",
-      "./plugins/withRazorpay"
+      "./plugins/withRazorpay",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-9950098479644890~3856427364"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
