@@ -265,6 +265,7 @@ function CustomDrawerContent(props: any) {
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
+          { name: 'kyc-aproved', label: t('admin.tabKycQueue', 'KYC Approvals'), icon: UserCheck, show: true },
           { name: 'community-members', label: t('admin.tabMembers', 'Community Members'), icon: Users, show: true },
           { name: 'campaigns', label: t('admin.tabCampaigns', 'Manage Campaigns'), icon: PlusCircle, show: true },
           { name: 'impact-stories', label: t('admin.tabTestimonialsManage', 'Impact Stories'), icon: MessageSquare, show: true },
