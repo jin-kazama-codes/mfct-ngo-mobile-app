@@ -23,9 +23,10 @@ const RETRY_DELAY_MS = 5000;
 export function AdMobBanner({ unitId, style }: AdMobBannerProps) {
   const [sdkReady, setSdkReady] = useState(false);
   const [hasFailed, setHasFailed] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
-  const isDevBuild = __DEV__ || process.env.EXPO_PUBLIC_ENV === 'development';
+  const isDevBuild = __DEV__;
   const resolvedUnitId = isDevBuild
     ? TestIds.ADAPTIVE_BANNER
     : unitId || DEFAULT_PROD_BANNER_ID;
@@ -44,6 +45,7 @@ export function AdMobBanner({ unitId, style }: AdMobBannerProps) {
     if (!hasFailed || retryCount >= MAX_RETRIES) return;
     const timer = setTimeout(() => {
       setHasFailed(false);
+      setIsLoaded(false);
       setRetryCount((prev) => prev + 1);
     }, RETRY_DELAY_MS);
     return () => clearTimeout(timer);
@@ -54,18 +56,28 @@ export function AdMobBanner({ unitId, style }: AdMobBannerProps) {
   }
 
   return (
-    <View style={[{ alignItems: 'center', width: '100%', marginVertical: 10 }, style]}>
+    <View
+      style={[
+        { alignItems: 'center', width: '100%', marginVertical: 10 },
+        style,
+        !isLoaded && { height: 0, marginVertical: 0, opacity: 0, overflow: 'hidden' },
+      ]}
+    >
       <BannerAd
         key={`${resolvedUnitId}-${retryCount}`}
         unitId={resolvedUnitId}
-        size={BannerAdSize.LARGE_ANCHORED_ADAPTIVE_BANNER}
+        size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
         requestOptions={{
           requestNonPersonalizedAdsOnly: false,
+        }}
+        onAdLoaded={() => {
+          setIsLoaded(true);
         }}
         onAdFailedToLoad={(error) => {
           if (__DEV__) {
             console.warn('AdMob banner failed to load:', error.message);
           }
+          setIsLoaded(false);
           setHasFailed(true);
         }}
       />
