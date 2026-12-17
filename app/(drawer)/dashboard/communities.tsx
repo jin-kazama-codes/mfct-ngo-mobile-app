@@ -372,6 +372,8 @@ export default function CommunitiesAdminScreen() {
 
   // Admin dropdown modal state
   const [showAdminDropdown, setShowAdminDropdown] = useState(false);
+  const [adminSearch, setAdminSearch] = useState('');
+  const [districtSearch, setDistrictSearch] = useState('');
 
   // Toast state
   const [toast, setToast] = useState<ToastInfo | null>(null);
@@ -486,22 +488,66 @@ export default function CommunitiesAdminScreen() {
   }, [filteredCommunities, startIndex]);
 
   // Candidate users for becoming community admin:
-  // - Super Admin & Executive Admin: all users are visible
-  // - District President: only users from their specific district appear as candidates
+  // - Exclude users who already have a district-level role or are already community_admin (except the currently assigned admin when editing)
+  // - Super Admin & Executive Admin: all eligible users are visible
+  // - District President: only eligible users from their specific district appear as candidates
   const candidateUsers = useMemo(() => {
+    const excludedRoles = [
+      'district_president',
+      'district_coordinator',
+      'district_gen_secretary',
+      'district_secretary',
+      'district_finance_coord',
+      'community_admin',
+    ];
+
+    const isEligible = (u: User) => {
+      if (formData.adminId && u.id === formData.adminId) return true;
+      const uDistRole = (u.districtRole || (u as any).district_role || '').toLowerCase().trim();
+      const uRole = ((u.role as string) || '').toLowerCase().trim();
+      return !excludedRoles.includes(uDistRole) && !excludedRoles.includes(uRole);
+    };
+
     if (isSuperOrExecutive) {
-      return availableUsers;
+      return availableUsers.filter(isEligible);
     }
     if (isDistrictPresident && userDistrict) {
       const target = userDistrict.toLowerCase().trim();
       return availableUsers.filter((u) => {
+        if (!isEligible(u)) return false;
         const uDist = (u.district || '').toLowerCase().trim();
         const uCity = (u.city || '').toLowerCase().trim();
-        return uDist === target || uCity === target || (formData.adminId && u.id === formData.adminId);
+        return uDist === target || uCity === target;
       });
     }
-    return availableUsers;
+    return availableUsers.filter(isEligible);
   }, [availableUsers, isSuperOrExecutive, isDistrictPresident, userDistrict, formData.adminId]);
+
+  const filteredCandidateUsers = useMemo(() => {
+    const q = adminSearch.trim().toLowerCase();
+    if (!q) return candidateUsers;
+    return candidateUsers.filter(
+      (u) =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q) ||
+        (u.district || '').toLowerCase().includes(q) ||
+        (u.city || '').toLowerCase().includes(q)
+    );
+  }, [candidateUsers, adminSearch]);
+
+  const filteredDistrictOptions = useMemo(() => {
+    const q = districtSearch.trim().toLowerCase();
+    if (!q) return STANDARD_DISTRICTS;
+    return STANDARD_DISTRICTS.filter(
+      (d) =>
+        d.id.toLowerCase().includes(q) ||
+        d.nameEn.toLowerCase().includes(q) ||
+        d.nameHi.toLowerCase().includes(q) ||
+        d.nameUr.toLowerCase().includes(q) ||
+        d.stateEn.toLowerCase().includes(q)
+    );
+  }, [districtSearch]);
 
   // Quick verify handler for Super Admin / Executive Admin
   const handleQuickVerify = async (id: string) => {
@@ -543,8 +589,12 @@ export default function CommunitiesAdminScreen() {
       avatarFileName: '',
     });
     setShowUrlFallback(false);
+    setAdminSearch('');
+    setDistrictSearch('');
     setShowAvatarUrlFallback(false);
     setShowAdminDropdown(false);
+    setAdminSearch('');
+    setDistrictSearch('');
     setShowDistrictFormModal(false);
     setActiveSubTab('create');
   };
@@ -573,8 +623,12 @@ export default function CommunitiesAdminScreen() {
       avatarFileName: comm.avatar ? 'community_avatar.jpg' : '',
     });
     setShowUrlFallback(false);
+    setAdminSearch('');
+    setDistrictSearch('');
     setShowAvatarUrlFallback(false);
     setShowAdminDropdown(false);
+    setAdminSearch('');
+    setDistrictSearch('');
     setShowDistrictFormModal(false);
     setActiveSubTab('create');
   };
@@ -1243,7 +1297,23 @@ export default function CommunitiesAdminScreen() {
 
               {showAdminDropdown && (
                 <View className="border border-slate-200 dark:border-slate-700 rounded-xl mt-1.5 overflow-hidden bg-white dark:bg-slate-800">
-                  {candidateUsers.length === 0 ? (
+                  <View className="flex-row items-center px-3 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 gap-2">
+                    <Search color={isDark ? '#94a3b8' : '#64748b'} size={15} />
+                    <TextInput
+                      className="flex-1 text-[13px] py-1 text-slate-900 dark:text-white"
+                      placeholder={tr('नाम, ईमेल, फ़ोन या जिला खोजें...', 'نام، ای میل، فون یا ضلع تلاش کریں...', 'Search name, email, phone or district...')}
+                      placeholderTextColor={isDark ? '#64748b' : '#94a3b8'}
+                      value={adminSearch}
+                      onChangeText={setAdminSearch}
+                    />
+                    {adminSearch.length > 0 && (
+                      <TouchableOpacity onPress={() => setAdminSearch('')}>
+                        <X color={isDark ? '#94a3b8' : '#64748b'} size={15} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {filteredCandidateUsers.length === 0 ? (
                     <View className="p-3.5">
                       <Text className="text-center text-[13px] leading-[18px] text-slate-500 dark:text-slate-400">
                         {isDistrictPresident && userDistrict
@@ -1252,26 +1322,31 @@ export default function CommunitiesAdminScreen() {
                       </Text>
                     </View>
                   ) : (
-                    candidateUsers.map(user => {
-                      const isSelected = formData.adminId === user.id;
-                      return (
-                        <TouchableOpacity
-                          key={user.id}
-                          onPress={() => handleSelectAdmin(user)}
-                          className={`flex-row items-center justify-between px-3.5 py-3 border-b border-slate-200 dark:border-slate-700 ${isSelected ? 'bg-emerald-500/15' : ''}`}
-                        >
-                          <View className="flex-1">
-                            <Text className={`text-[13px] font-bold ${isSelected ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
-                              {user.name}
-                            </Text>
-                            <Text className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">
-                              {user.email || user.phone} • {user.role}{user.district ? ` • ${user.district}` : ''}
-                            </Text>
-                          </View>
-                          {isSelected && <Check color="#10b981" size={16} />}
-                        </TouchableOpacity>
-                      );
-                    })
+                    <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled showsVerticalScrollIndicator={true}>
+                      {filteredCandidateUsers.map(user => {
+                        const isSelected = formData.adminId === user.id;
+                        return (
+                          <TouchableOpacity
+                            key={user.id}
+                            onPress={() => {
+                              handleSelectAdmin(user);
+                              setAdminSearch('');
+                            }}
+                            className={`flex-row items-center justify-between px-3.5 py-3 border-b border-slate-200 dark:border-slate-700 ${isSelected ? 'bg-emerald-500/15' : ''}`}
+                          >
+                            <View className="flex-1">
+                              <Text className={`text-[13px] font-bold ${isSelected ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}`}>
+                                {user.name}
+                              </Text>
+                              <Text className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">
+                                {user.email || user.phone} • {user.role}{user.district ? ` • ${user.district}` : ''}
+                              </Text>
+                            </View>
+                            {isSelected && <Check color="#10b981" size={16} />}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
                   )}
                 </View>
               )}
@@ -1591,17 +1666,33 @@ export default function CommunitiesAdminScreen() {
                 </Text>
               </View>
               <TouchableOpacity
-                onPress={() => { setShowDistrictFilterModal(false); setShowDistrictFormModal(false); }}
+                onPress={() => { setShowDistrictFilterModal(false); setShowDistrictFormModal(false); setDistrictSearch(''); }}
                 className="p-1"
               >
                 <X color={isDark ? '#94a3b8' : '#64748b'} size={20} />
               </TouchableOpacity>
             </View>
 
+            <View className="flex-row items-center px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 gap-2">
+              <Search color={isDark ? '#94a3b8' : '#64748b'} size={16} />
+              <TextInput
+                className="flex-1 text-[13px] py-1 text-slate-900 dark:text-white"
+                placeholder={tr('जिला खोजें...', 'ضلع تلاش کریں...', 'Search district...')}
+                placeholderTextColor={isDark ? '#64748b' : '#94a3b8'}
+                value={districtSearch}
+                onChangeText={setDistrictSearch}
+              />
+              {districtSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setDistrictSearch('')}>
+                  <X color={isDark ? '#94a3b8' : '#64748b'} size={16} />
+                </TouchableOpacity>
+              )}
+            </View>
+
             <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
               {showDistrictFilterModal && (
                 <TouchableOpacity
-                  onPress={() => { setSelectedDistrictFilter(''); setShowDistrictFilterModal(false); }}
+                  onPress={() => { setSelectedDistrictFilter(''); setShowDistrictFilterModal(false); setDistrictSearch(''); }}
                   className={`flex-row items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700 ${
                     !selectedDistrictFilter ? 'bg-emerald-500/15' : ''
                   }`}
@@ -1615,43 +1706,52 @@ export default function CommunitiesAdminScreen() {
                 </TouchableOpacity>
               )}
 
-              {STANDARD_DISTRICTS.map(dist => {
-                const isSelected = showDistrictFilterModal
-                  ? selectedDistrictFilter.toLowerCase() === dist.id.toLowerCase()
-                  : formData.district.toLowerCase() === dist.id.toLowerCase();
-                const displayName = lang === 'hi' ? dist.nameHi : lang === 'ur' ? dist.nameUr : dist.nameEn;
-                const subName = lang === 'hi' ? dist.nameEn : dist.nameHi;
+              {filteredDistrictOptions.length === 0 ? (
+                <View className="p-4">
+                  <Text className="text-center text-[13px] text-slate-500 dark:text-slate-400">
+                    {tr('कोई जिला नहीं मिला', 'کوئی ضلع نہیں ملا', 'No district found')}
+                  </Text>
+                </View>
+              ) : (
+                filteredDistrictOptions.map(dist => {
+                  const isSelected = showDistrictFilterModal
+                    ? selectedDistrictFilter.toLowerCase() === dist.id.toLowerCase()
+                    : formData.district.toLowerCase() === dist.id.toLowerCase();
+                  const displayName = lang === 'hi' ? dist.nameHi : lang === 'ur' ? dist.nameUr : dist.nameEn;
+                  const subName = lang === 'hi' ? dist.nameEn : dist.nameHi;
 
-                return (
-                  <TouchableOpacity
-                    key={dist.id}
-                    onPress={() => {
-                      if (showDistrictFilterModal) {
-                        setSelectedDistrictFilter(dist.id);
-                        setShowDistrictFilterModal(false);
-                      } else {
-                        setFormData(prev => ({ ...prev, district: dist.id, city: prev.city || dist.nameEn }));
-                        setShowDistrictFormModal(false);
-                      }
-                    }}
-                    className={`flex-row items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700 ${
-                      isSelected ? 'bg-emerald-500/15' : ''
-                    }`}
-                  >
-                    <View className="flex-1">
-                      <Text className={`text-[13px] font-bold ${
-                        isSelected ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'
-                      }`}>
-                        {displayName}
-                      </Text>
-                      <Text className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">
-                        {subName} • {dist.stateEn}
-                      </Text>
-                    </View>
-                    {isSelected && <Check color="#10b981" size={18} />}
-                  </TouchableOpacity>
-                );
-              })}
+                  return (
+                    <TouchableOpacity
+                      key={dist.id}
+                      onPress={() => {
+                        if (showDistrictFilterModal) {
+                          setSelectedDistrictFilter(dist.id);
+                          setShowDistrictFilterModal(false);
+                        } else {
+                          setFormData(prev => ({ ...prev, district: dist.id, city: prev.city || dist.nameEn }));
+                          setShowDistrictFormModal(false);
+                        }
+                        setDistrictSearch('');
+                      }}
+                      className={`flex-row items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-700 ${
+                        isSelected ? 'bg-emerald-500/15' : ''
+                      }`}
+                    >
+                      <View className="flex-1">
+                        <Text className={`text-[13px] font-bold ${
+                          isSelected ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'
+                        }`}>
+                          {displayName}
+                        </Text>
+                        <Text className="text-[11px] mt-0.5 text-slate-500 dark:text-slate-400">
+                          {subName} • {dist.stateEn}
+                        </Text>
+                      </View>
+                      {isSelected && <Check color="#10b981" size={18} />}
+                    </TouchableOpacity>
+                  );
+                })
+              )}
             </ScrollView>
           </View>
         </View>

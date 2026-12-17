@@ -73,7 +73,6 @@ export default function SignUpScreen() {
     const [accountDetailsLoading, setAccountDetailsLoading] = useState(true);
     const [selectedCommunityId, setSelectedCommunityId] = useState('');
     const [showCommunityPicker, setShowCommunityPicker] = useState(false);
-    const [showAllInPicker, setShowAllInPicker] = useState(false);
     const [showReligionPicker, setShowReligionPicker] = useState(false);
 
     // Media upload states
@@ -320,23 +319,17 @@ export default function SignUpScreen() {
         return city.trim().length > 0 && filteredCommunities.length > 0;
     }, [city, filteredCommunities]);
 
-    // Auto-select first matching community when city changes
+    // Ensure a valid community is selected by default
     useEffect(() => {
-        if (filteredCommunities.length > 0) {
-            const exists = filteredCommunities.some((c) => c.id === selectedCommunityId);
-            if (!exists) {
-                setSelectedCommunityId(filteredCommunities[0].id);
-            }
-        } else if (communities.length > 0) {
+        if (communities.length > 0) {
             const exists = communities.some((c) => c.id === selectedCommunityId);
             if (!exists) {
-                setSelectedCommunityId(communities[0].id);
+                setSelectedCommunityId(filteredCommunities[0]?.id || communities[0].id);
             }
         }
     }, [filteredCommunities, communities, selectedCommunityId]);
 
     const activeCommunity =
-        filteredCommunities.find((c) => c.id === selectedCommunityId) ||
         communities.find((c) => c.id === selectedCommunityId) ||
         communities[0];
 
@@ -1183,7 +1176,6 @@ export default function SignUpScreen() {
                             </Text>
                             <TouchableOpacity
                                 onPress={() => {
-                                    setShowAllInPicker(false);
                                     setShowCommunityPicker(true);
                                 }}
                                 className="flex-row items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-800"
@@ -1194,30 +1186,17 @@ export default function SignUpScreen() {
                                 <ChevronDown color={placeholderColor} size={18} />
                             </TouchableOpacity>
 
-                            {city.trim() ? (
-                                hasCitySpecificCommunities ? (
-                                    <View className="mt-1 flex-row items-center gap-1">
-                                        <CheckCircle2 color="#10b981" size={13} />
-                                        <Text className="text-[11px] font-semibold text-emerald-500">
-                                            {tr(
-                                                `"${city.trim()}" के लिए ${filteredCommunities.length} समुदाय उपलब्ध`,
-                                                `"${city.trim()}" کے لیے ${filteredCommunities.length} کمیونٹیز دستیاب`,
-                                                `${filteredCommunities.length} communities available for "${city.trim()}"`
-                                            )}
-                                        </Text>
-                                    </View>
-                                ) : (
-                                    <View className="mt-1 flex-row items-center gap-1">
-                                        <AlertCircle color={isDark ? '#fbbf24' : '#d97706'} size={13} />
-                                        <Text className={`text-[11px] font-medium ${isDark ? 'text-amber-300' : 'text-amber-700'}`}>
-                                            {tr(
-                                                `"${city.trim()}" के लिए कोई विशिष्ट समुदाय नहीं, सभी दिखाए जा रहे हैं`,
-                                                `"${city.trim()}" کے لیے کوئی مخصوص کمیونٹی نہیں، تمام دکھائی جا رہی ہیں`,
-                                                `No specific community for "${city.trim()}", showing all communities`
-                                            )}
-                                        </Text>
-                                    </View>
-                                )
+                            {communities.length > 0 ? (
+                                <View className="mt-1 flex-row items-center gap-1">
+                                    <CheckCircle2 color="#10b981" size={13} />
+                                    <Text className="text-[11px] font-semibold text-emerald-500">
+                                        {tr(
+                                            `सभी ${communities.length} समुदाय उपलब्ध हैं`,
+                                            `تمام ${communities.length} کمیونٹیز دستیاب ہیں`,
+                                            `Showing all ${communities.length} communities`
+                                        )}
+                                    </Text>
+                                </View>
                             ) : null}
                         </View>
 
@@ -2088,7 +2067,7 @@ export default function SignUpScreen() {
 
             {/* Community Picker Modal */}
             {showCommunityPicker && (() => {
-                const displayCommunities = (hasCitySpecificCommunities && !showAllInPicker) ? filteredCommunities : communities;
+                const displayCommunities = communities;
 
                 return (
                     <Modal
@@ -2115,34 +2094,18 @@ export default function SignUpScreen() {
                                     </TouchableOpacity>
                                 </View>
 
-                                {city.trim() ? (
-                                    <View className={`flex-row items-center justify-between border-b px-5 py-2.5 ${isDark ? 'border-slate-800 bg-slate-800/30' : 'border-slate-200 bg-slate-50'}`}>
-                                        <View className="flex-1 flex-row items-center gap-1">
-                                            {hasCitySpecificCommunities ? (
-                                                <CheckCircle2 color="#10b981" size={14} />
-                                            ) : (
-                                                <AlertCircle color={isDark ? '#fbbf24' : '#d97706'} size={14} />
+                                <View className={`flex-row items-center justify-between border-b px-5 py-2.5 ${isDark ? 'border-slate-800 bg-slate-800/30' : 'border-slate-200 bg-slate-50'}`}>
+                                    <View className="flex-1 flex-row items-center gap-1">
+                                        <CheckCircle2 color="#10b981" size={14} />
+                                        <Text className="text-xs font-bold text-emerald-500">
+                                            {tr(
+                                                `सभी समुदाय (${communities.length})`,
+                                                `تمام کمیونٹیز (${communities.length})`,
+                                                `All Communities (${communities.length})`
                                             )}
-                                            <Text className={`text-xs font-bold ${hasCitySpecificCommunities ? 'text-emerald-500' : (isDark ? 'text-amber-300' : 'text-amber-700')}`}>
-                                                {hasCitySpecificCommunities && !showAllInPicker
-                                                    ? tr(`"${city.trim()}" के समुदाय (${filteredCommunities.length})`, `"${city.trim()}" کی کمیونٹیز (${filteredCommunities.length})`, `"${city.trim()}" Communities (${filteredCommunities.length})`)
-                                                    : tr('सभी समुदाय', 'تمام کمیونٹیز', 'All Communities')}
-                                            </Text>
-                                        </View>
-                                        {hasCitySpecificCommunities && (
-                                            <TouchableOpacity
-                                                onPress={() => setShowAllInPicker(!showAllInPicker)}
-                                                className={`rounded-lg px-2.5 py-1 ${isDark ? 'bg-slate-700' : 'bg-slate-200'}`}
-                                            >
-                                                <Text className={`text-[11px] font-bold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
-                                                    {showAllInPicker
-                                                        ? tr(`केवल ${city.trim()}`, `صرف ${city.trim()}`, `Only ${city.trim()}`)
-                                                        : tr('सभी दिखाएं', 'تمام دکھائیں', 'Show All')}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        )}
+                                        </Text>
                                     </View>
-                                ) : null}
+                                </View>
 
                                 <ScrollView className="mt-3">
                                     {displayCommunities.map((item) => {
