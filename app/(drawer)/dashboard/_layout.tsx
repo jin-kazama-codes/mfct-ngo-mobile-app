@@ -1,10 +1,18 @@
-import React, { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Image, ScrollView, Switch, Alert, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { Drawer, DrawerContentScrollView, DrawerItem } from 'expo-router/drawer';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAppState } from '../../../src/context/AppStateProvider';
+import { emitDonationsUpdated, emitUserUpdated, useAppState } from '../../../src/context/AppStateProvider';
 import { MonthlyPaymentStatusCard } from '../../../src/components/MonthlyPaymentStatusCard';
+import { isMonthlyOptedIn } from '../../../src/lib/monthlyPaymentUtils';
+import { updateUser } from '../../../src/services/userService';
+import {
+  cancelMobileRazorpaySubscription,
+  isAutopayActiveStatus,
+  RazorpayCancelledError,
+  startMobileRazorpaySubscription,
+} from '../../../src/services/razorpayService';
 import { useColorScheme } from 'nativewind';
 import { useTranslation } from 'react-i18next';
 import {
@@ -265,6 +273,7 @@ function CustomDrawerContent(props: any) {
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
+          { name: 'kyc-aproved', label: t('admin.tabKycQueue', 'KYC Approvals'), icon: UserCheck, show: true },
           { name: 'community-members', label: t('admin.tabMembers', 'Community Members'), icon: Users, show: true },
           { name: 'campaigns', label: t('admin.tabCampaigns', 'Manage Campaigns'), icon: PlusCircle, show: true },
           { name: 'impact-stories', label: t('admin.tabTestimonialsManage', 'Impact Stories'), icon: MessageSquare, show: true },
@@ -440,6 +449,165 @@ function CustomDrawerContent(props: any) {
   );
 }
 
+function DashboardHeaderMonthlyToggle() {
+  const { activeUser, handleUpdateActiveUser } = useAppState();
+  const { colorScheme } = useColorScheme();
+  const { i18n } = useTranslation();
+  const lang = getLanguageCode(i18n.language);
+  const isDark = colorScheme === 'dark';
+  const [updating, setUpdating] = useState(false);
+
+  if (!activeUser?.id) return null;
+
+  const isMonthlyOn = isMonthlyOptedIn(activeUser.monthly_payment ?? activeUser.monthlyPayment);
+  const isAutopayActive = isAutopayActiveStatus(activeUser.autopayStatus ?? activeUser.autopay_status);
+  const tr = (hi: string, ur: string, en: string) => (lang === 'hi' ? hi : lang === 'ur' ? ur : en);
+
+  const handleToggle = async (val: boolean) => {
+    if (!activeUser?.id || updating) return;
+    if (val) {
+      setUpdating(true);
+      try {
+        const verified = await startMobileRazorpaySubscription({
+          targetType: 'primary',
+          userId: activeUser.id,
+          deferDays: 0,
+          description: 'MFCT Primary Member Monthly AutoPay (₹100/month)',
+          notes: {
+            memberName: activeUser.name || '',
+            membershipId: activeUser.membershipId || '',
+          },
+          prefill: {
+            name: activeUser.name || '',
+            contact: activeUser.phone || '',
+            email: activeUser.email || '',
+          },
+        });
+        const patch = {
+          monthlyPayment: 'yes' as const,
+          monthly_payment: 'yes' as const,
+          razorpaySubscriptionId: verified.subscriptionId,
+          razorpay_subscription_id: verified.subscriptionId,
+          razorpayPlanId: verified.planId,
+          razorpay_plan_id: verified.planId,
+          autopayStatus: verified.subscriptionStatus,
+          autopay_status: verified.subscriptionStatus,
+          autopayNextChargeAt: verified.nextChargeAt || undefined,
+          autopay_next_charge_at: verified.nextChargeAt || undefined,
+        };
+        await handleUpdateActiveUser({ ...activeUser, ...patch });
+        emitUserUpdated({ id: activeUser.id, ...patch });
+        emitDonationsUpdated();
+        Alert.alert(
+          tr('ऑटो-पे सक्रिय', 'آٹو پے فعال', 'AutoPay Active'),
+          tr('₹100/माह का ऑटो-पे सफलतापूर्वक सेट हो गया है।', '₹100/ماہ آٹو پے کامیابی سے سیٹ ہو گیا ہے۔', 'Automatic ₹100/month AutoPay is now active.')
+        );
+      } catch (err: any) {
+        if (!(err instanceof RazorpayCancelledError)) {
+          Alert.alert(tr('त्रुटि', 'خرابی', 'Error'), err?.message || 'Failed to enable AutoPay.');
+        }
+      } finally {
+        setUpdating(false);
+      }
+      return;
+    }
+
+    const subId = (activeUser.razorpaySubscriptionId ?? activeUser.razorpay_subscription_id ?? '').trim();
+    const runDisable = async () => {
+      setUpdating(true);
+      try {
+        if (isAutopayActive || subId) {
+          await cancelMobileRazorpaySubscription({
+            targetType: 'primary',
+            userId: activeUser.id,
+            subscriptionId: subId || undefined,
+          });
+        } else {
+          await updateUser(activeUser.id, {
+            monthlyPayment: 'no',
+            monthly_payment: 'no',
+          });
+        }
+        const patch = {
+          monthlyPayment: 'no' as const,
+          monthly_payment: 'no' as const,
+          autopayStatus: isAutopayActive || subId ? 'cancelled' : (activeUser.autopayStatus ?? activeUser.autopay_status),
+          autopay_status: isAutopayActive || subId ? 'cancelled' : (activeUser.autopay_status ?? activeUser.autopayStatus),
+          autopayNextChargeAt: undefined,
+          autopay_next_charge_at: undefined,
+        };
+        await handleUpdateActiveUser({ ...activeUser, ...patch });
+        emitUserUpdated({ id: activeUser.id, ...patch });
+        emitDonationsUpdated();
+      } catch (err: any) {
+        Alert.alert(tr('त्रुटि', 'خرابی', 'Error'), err?.message || 'Failed to disable AutoPay.');
+      } finally {
+        setUpdating(false);
+      }
+    };
+
+    if (isAutopayActive || subId) {
+      Alert.alert(
+        tr('ऑटो-पे बंद करें?', 'آٹو پے بند کریں؟', 'Cancel AutoPay?'),
+        tr(
+          'क्या आप ₹100/माह का स्वचालित भुगतान (AutoPay) बंद करना चाहते हैं?',
+          'کیا آپ ₹100/ماہ آٹو پے بند کرنا چاہتے ہیں؟',
+          'Do you want to cancel your automatic ₹100/month AutoPay?'
+        ),
+        [
+          { text: tr('नहीं', 'نہیں', 'Keep Active'), style: 'cancel' },
+          { text: tr('हाँ, बंद करें', 'ہاں، بند کریں', 'Cancel AutoPay'), style: 'destructive', onPress: () => void runDisable() },
+        ]
+      );
+      return;
+    }
+
+    await runDisable();
+  };
+
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginRight: 12,
+        paddingHorizontal: 9,
+        paddingVertical: 4,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: isMonthlyOn ? 'rgba(16, 185, 129, 0.45)' : isDark ? '#334155' : '#e2e8f0',
+        backgroundColor: isMonthlyOn
+          ? isDark ? 'rgba(16, 185, 129, 0.16)' : '#ecfdf5'
+          : isDark ? '#1e293b' : '#f8fafc',
+      }}
+    >
+      <Calendar size={13} color={isMonthlyOn ? '#10b981' : '#d97706'} />
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: '800',
+          color: isMonthlyOn ? '#10b981' : isDark ? '#e2e8f0' : '#0f172a',
+        }}
+      >
+        ₹100
+      </Text>
+      {updating ? (
+        <ActivityIndicator size="small" color="#10b981" />
+      ) : (
+        <Switch
+          value={isMonthlyOn}
+          onValueChange={handleToggle}
+          disabled={updating}
+          trackColor={{ false: isDark ? '#475569' : '#cbd5e1', true: '#10b981' }}
+          thumbColor="#ffffff"
+          style={{ transform: [{ scaleX: 0.78 }, { scaleY: 0.78 }] }}
+        />
+      )}
+    </View>
+  );
+}
+
 export default function DashboardDrawerLayout() {
   const { colorScheme } = useColorScheme();
   const { t } = useTranslation();
@@ -461,6 +629,7 @@ export default function DashboardDrawerLayout() {
         overlayColor: 'rgba(0, 0, 0, 0.5)',
         headerStyle: { backgroundColor: bg },
         headerTintColor: text,
+        headerRight: () => <DashboardHeaderMonthlyToggle />,
         drawerStyle: { backgroundColor: bg, width: 280 },
         drawerActiveTintColor: active,
         drawerInactiveTintColor: inactive,

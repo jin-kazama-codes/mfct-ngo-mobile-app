@@ -4,10 +4,7 @@ import {
   Text,
   TouchableOpacity,
   Image,
-  Linking,
-  Alert,
 } from 'react-native';
-import * as WebBrowser from 'expo-web-browser';
 import { useColorScheme } from 'nativewind';
 import { useTranslation } from 'react-i18next';
 import {
@@ -16,7 +13,6 @@ import {
   ShieldCheck,
   Calendar,
   Clock,
-  ExternalLink,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react-native';
@@ -24,6 +20,10 @@ import { VideoUpload } from '../types';
 import { filterHomeVideos, normalizeAdminVideoRole } from '../services/videoService';
 import { getLanguageCode } from '../lib/translateEntity';
 import DynamicText from './DynamicText';
+import VideoPlayerModal, {
+  isDirectPlayableVideoUrl,
+  openExternalVideoUrl,
+} from './VideoPlayerModal';
 
 interface HomeVideosSectionProps {
   videos: VideoUpload[];
@@ -55,6 +55,7 @@ export const HomeVideosSection: React.FC<HomeVideosSectionProps> = ({ videos }) 
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
   const [showAll, setShowAll] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<{ url: string; title: string } | null>(null);
 
   const visibleVideos = filterHomeVideos(videos);
   if (visibleVideos.length === 0) {
@@ -72,18 +73,13 @@ export const HomeVideosSection: React.FC<HomeVideosSectionProps> = ({ videos }) 
     : visibleVideos.slice(0, INITIAL_VISIBLE_COUNT);
   const hasMore = visibleVideos.length > INITIAL_VISIBLE_COUNT;
 
-  const openVideo = async (url: string) => {
+  const openVideo = async (url: string, title?: string) => {
     if (!url) return;
-    try {
-      await WebBrowser.openBrowserAsync(url);
-    } catch {
-      Linking.openURL(url).catch(() =>
-        Alert.alert(
-          tr('खुल नहीं सका', 'کھل نہیں سکا', 'Unable to Open'),
-          tr('वीडियो लिंक खोला नहीं जा सका।', 'ویڈیو لنک نہیں کھولا جا سکا۔', 'Could not open video link.')
-        )
-      );
+    if (isDirectPlayableVideoUrl(url)) {
+      setActiveVideo({ url, title: title || '' });
+      return;
     }
+    await openExternalVideoUrl(url);
   };
 
   return (
@@ -185,7 +181,7 @@ export const HomeVideosSection: React.FC<HomeVideosSectionProps> = ({ videos }) 
               {/* Thumbnail + Play Trigger */}
               <TouchableOpacity
                 activeOpacity={0.88}
-                onPress={() => openVideo(videoUrl)}
+                onPress={() => openVideo(videoUrl, video.title)}
                 style={{
                   height: 184,
                   backgroundColor: '#091f15',
@@ -231,7 +227,7 @@ export const HomeVideosSection: React.FC<HomeVideosSectionProps> = ({ videos }) 
                     borderRadius: 999,
                   }}
                 >
-                  <ExternalLink color="#ffffff" size={11} />
+                  <Play color="#ffffff" size={11} fill="#ffffff" />
                   <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '800' }}>
                     {tr('वीडियो चलाएं', 'ویڈیو چلائیں', 'Watch Video')}
                   </Text>
@@ -392,6 +388,13 @@ export const HomeVideosSection: React.FC<HomeVideosSectionProps> = ({ videos }) 
           )}
         </TouchableOpacity>
       )}
+
+      <VideoPlayerModal
+        visible={Boolean(activeVideo)}
+        videoUrl={activeVideo?.url || null}
+        title={activeVideo?.title}
+        onClose={() => setActiveVideo(null)}
+      />
     </View>
   );
 };

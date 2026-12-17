@@ -93,10 +93,55 @@ export default function KycApprovalScreen() {
         rawDistRole === 'district_coordinator' ||
         rawDistRole.includes('coordinator');
 
-    const isCommunityAdmin = rawRole.includes('community');
+    const isCommunityAdmin =
+        currentRole === 'community_admin' ||
+        activeUser?.role === 'community_admin' ||
+        rawRole.includes('community') ||
+        rawDistRole === 'community_admin' ||
+        rawDistRole.includes('community_admin');
+
+    const districtRoleKeys = [
+        'district_president',
+        'district_coordinator',
+        'district_gen_secretary',
+        'district_secretary',
+        'district_finance_coord',
+    ];
+
+    const isDistrictRole =
+        districtRoleKeys.includes(currentRole as string) ||
+        districtRoleKeys.includes(rawDistRole) ||
+        (typeof currentRole === 'string' && currentRole.startsWith('district_')) ||
+        rawDistRole.startsWith('district_') ||
+        rawDistRole.includes('president') ||
+        rawDistRole.includes('coordinator') ||
+        rawDistRole.includes('secretary') ||
+        rawDistRole.includes('finance');
+
+    const isRestrictedToDistrict = !isSuperOrExecutive && (isDistrictRole || isCommunityAdmin);
+
+    const districtRoleTitle =
+        currentRole === 'district_president' || rawDistRole.includes('president')
+            ? tr('जिला अध्यक्ष दृश्य', 'ضلعی صدر منظر', 'District President View')
+            : currentRole === 'district_coordinator' || rawDistRole.includes('coordinator')
+                ? tr('जिला संयोजक दृश्य', 'ضلعی کوآرڈینیٹر منظر', 'District Coordinator View')
+                : currentRole === 'district_gen_secretary' || rawDistRole.includes('gen_sec')
+                    ? tr('जिला महासचिव दृश्य', 'ضلعی جنرل سیکرٹری منظر', 'District General Secretary View')
+                    : currentRole === 'district_secretary' || rawDistRole.includes('secretary')
+                        ? tr('जिला सचिव दृश्य', 'ضلعی سیکرٹری منظر', 'District Secretary View')
+                        : currentRole === 'district_finance_coord' || rawDistRole.includes('finance')
+                            ? tr('जिला वित्त समन्वयक दृश्य', 'ضلعی فنانس کوآرڈینیٹر منظر', 'District Finance Coordinator View')
+                            : isCommunityAdmin
+                                ? tr('सामुदायिक एडमिन दृश्य', 'کمیونٹی ایڈمن منظر', 'Community Admin View')
+                                : tr('जिला स्तरीय दृश्य', 'ضلعی سطحی منظر', 'District Level View');
+
+    const userDistrict = (activeUser?.district || activeUser?.city || '').trim();
+    const cleanDistrict = userDistrict
+        ? userDistrict.replace(/\s+(district|chapter|city|block|zone).*$/i, '').trim() || userDistrict
+        : '';
 
     // Authorized admins who can perform KYC approvals, rejections, and terminations
-    const canPerformKycAction = isSuperOrExecutive || isDistrictCoordinator || isCommunityAdmin || (rawRole !== 'member' && rawRole !== 'donor');
+    const canPerformKycAction = isSuperOrExecutive || isDistrictCoordinator || isCommunityAdmin;
 
     const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
@@ -165,13 +210,28 @@ export default function KycApprovalScreen() {
             ]);
 
             let filtered = data;
-            const rawRole = (activeUser?.role || currentRole || '') as string;
-            const isCommAdmin = rawRole.toLowerCase().includes('community');
-            if (isCommAdmin && (activeUser?.communityId || activeUser?.communityName)) {
+            if (isCommunityAdmin && (activeUser?.communityId || activeUser?.communityName)) {
                 filtered = data.filter(u =>
                     (activeUser.communityId && u.communityId === activeUser.communityId) ||
                     (activeUser.communityName && u.communityName?.toLowerCase() === activeUser.communityName.toLowerCase())
                 );
+            } else if (isRestrictedToDistrict && userDistrict) {
+                const target = userDistrict.toLowerCase().trim();
+                const cleanTarget = (cleanDistrict || target).toLowerCase().trim();
+                filtered = data.filter(u => {
+                    const uDist = (u.district || '').toLowerCase().trim();
+                    const uCity = (u.city || '').toLowerCase().trim();
+                    const uComm = (u.communityName || '').toLowerCase().trim();
+                    return (
+                        uDist === target ||
+                        uDist === cleanTarget ||
+                        (uDist && (target.includes(uDist) || cleanTarget.includes(uDist) || uDist.includes(cleanTarget))) ||
+                        uCity === target ||
+                        uCity === cleanTarget ||
+                        (uCity && (target.includes(uCity) || cleanTarget.includes(uCity) || uCity.includes(cleanTarget))) ||
+                        (uComm && (target.includes(uComm) || cleanTarget.includes(uComm) || uComm.includes(cleanTarget)))
+                    );
+                });
             }
             setUsers(filtered);
             setFemaleMembers(femaleData || []);
@@ -291,6 +351,7 @@ export default function KycApprovalScreen() {
 
     // Handle KYC Approval
     const handleApprove = async (user: User) => {
+        if (!canPerformKycAction) return;
         setProcessingId(user.id);
         setProcessingAction('approve');
         try {
@@ -328,6 +389,7 @@ export default function KycApprovalScreen() {
 
     // Open Rejection Dialog
     const openRejectModal = (user: User) => {
+        if (!canPerformKycAction) return;
         setRejectModalUser(user);
         setRejectionReasonInput(user.rejectionReason || user.rejection_reason || '');
         setRejectionReasonError('');
@@ -335,7 +397,7 @@ export default function KycApprovalScreen() {
 
     // Confirm Rejection with Mandatory Reason
     const handleConfirmReject = async () => {
-        if (!rejectModalUser) return;
+        if (!rejectModalUser || !canPerformKycAction) return;
         const trimmedReason = rejectionReasonInput.trim();
         if (!trimmedReason) {
             setRejectionReasonError(
@@ -386,6 +448,7 @@ export default function KycApprovalScreen() {
 
     // Open Termination Dialog
     const openTerminateModal = (user: User) => {
+        if (!canPerformKycAction) return;
         setTerminateModalUser(user);
         setTerminationReasonInput('');
         setTerminationReasonError('');
@@ -393,7 +456,7 @@ export default function KycApprovalScreen() {
 
     // Confirm Account Termination & Permanent Deletion
     const handleConfirmTerminate = async () => {
-        if (!terminateModalUser) return;
+        if (!terminateModalUser || !canPerformKycAction) return;
         const reason = terminationReasonInput.trim();
         if (!reason) {
             setTerminationReasonError(
@@ -477,14 +540,6 @@ export default function KycApprovalScreen() {
         }
     };
 
-    const pendingUsers = users.filter(u => getUserStatus(u) === 'pending');
-    const approvedUsers = users.filter(u => getUserStatus(u) === 'approved');
-    const rejectedUsers = users.filter(u => getUserStatus(u) === 'rejected');
-
-    const pendingFemaleMembers = femaleMembers.filter(m => (m.status || 'pending') === 'pending');
-    const approvedFemaleMembers = femaleMembers.filter(m => m.status === 'approved');
-    const rejectedFemaleMembers = femaleMembers.filter(m => m.status === 'rejected');
-
     // Users lookup map by id
     const usersMap = React.useMemo(() => {
         const map = new Map<string, User>();
@@ -494,6 +549,31 @@ export default function KycApprovalScreen() {
         });
         return map;
     }, [users]);
+
+    const scopedFemaleMembers = React.useMemo(() => {
+        if (!isRestrictedToDistrict) return femaleMembers;
+        return femaleMembers.filter(m => {
+            const pUser = usersMap.get(m.user_id);
+            if (!pUser) return false;
+            if (isCommunityAdmin && (activeUser?.communityId || activeUser?.communityName)) {
+                return true;
+            }
+            if (userDistrict) {
+                const uDist = (pUser.district || pUser.city || '').toLowerCase().trim();
+                const target = (cleanDistrict || userDistrict).toLowerCase().trim();
+                return !!uDist && (uDist === target || uDist.includes(target) || target.includes(uDist));
+            }
+            return true;
+        });
+    }, [femaleMembers, isRestrictedToDistrict, isCommunityAdmin, activeUser, userDistrict, cleanDistrict, usersMap]);
+
+    const pendingUsers = users.filter(u => getUserStatus(u) === 'pending');
+    const approvedUsers = users.filter(u => getUserStatus(u) === 'approved');
+    const rejectedUsers = users.filter(u => getUserStatus(u) === 'rejected');
+
+    const pendingFemaleMembers = scopedFemaleMembers.filter(m => (m.status || 'pending') === 'pending');
+    const approvedFemaleMembers = scopedFemaleMembers.filter(m => m.status === 'approved');
+    const rejectedFemaleMembers = scopedFemaleMembers.filter(m => m.status === 'rejected');
 
     // Filter Primary Users by tab + search + district
     const filteredUsers = users.filter(u => {
@@ -516,6 +596,7 @@ export default function KycApprovalScreen() {
 
         const dist = selectedDistrict.toLowerCase();
         const matchesDistrict =
+            isRestrictedToDistrict ||
             selectedDistrict === 'All' ||
             (u.district && u.district.toLowerCase().includes(dist)) ||
             (u.city && u.city.toLowerCase().includes(dist));
@@ -524,7 +605,7 @@ export default function KycApprovalScreen() {
     });
 
     // Filter Female Family Members by tab + search + district
-    const filteredFemaleMembers = femaleMembers.filter(m => {
+    const filteredFemaleMembers = scopedFemaleMembers.filter(m => {
         const mStatus = m.status || 'pending';
         const matchesTab =
             activeFilter === 'pending' ? mStatus === 'pending' :
@@ -545,6 +626,7 @@ export default function KycApprovalScreen() {
 
         const dist = selectedDistrict.toLowerCase();
         const matchesDistrict =
+            isRestrictedToDistrict ||
             selectedDistrict === 'All' ||
             (pUser?.district && pUser.district.toLowerCase().includes(dist)) ||
             (pUser?.city && pUser.city.toLowerCase().includes(dist));
@@ -571,6 +653,7 @@ export default function KycApprovalScreen() {
 
     // Female Member Approval Action
     const handleApproveFemaleMember = async (member: FemaleFamilyMember) => {
+        if (!canPerformKycAction) return;
         setFemaleProcessingId(member.id);
         setFemaleProcessingAction('approve');
         try {
@@ -593,6 +676,7 @@ export default function KycApprovalScreen() {
 
     // Open Reject Modal for Female Member
     const openRejectFemaleModal = (member: FemaleFamilyMember) => {
+        if (!canPerformKycAction) return;
         setRejectModalFemaleMember(member);
         setRejectionReasonInput(member.rejection_reason || '');
         setRejectionReasonError('');
@@ -600,7 +684,7 @@ export default function KycApprovalScreen() {
 
     // Confirm Rejection of Female Member
     const handleConfirmRejectFemaleMember = async () => {
-        if (!rejectModalFemaleMember) return;
+        if (!rejectModalFemaleMember || !canPerformKycAction) return;
         const reason = rejectionReasonInput.trim();
         if (!reason) {
             setRejectionReasonError(
@@ -791,7 +875,7 @@ export default function KycApprovalScreen() {
                         const pendingCount = kycSection === 'primary' ? pendingUsers.length : pendingFemaleMembers.length;
                         const approvedCount = kycSection === 'primary' ? approvedUsers.length : approvedFemaleMembers.length;
                         const rejectedCount = kycSection === 'primary' ? rejectedUsers.length : rejectedFemaleMembers.length;
-                        const allCount = kycSection === 'primary' ? users.length : femaleMembers.length;
+                        const allCount = kycSection === 'primary' ? users.length : scopedFemaleMembers.length;
 
                         const label = loading
                             ? (filterKey === 'pending'
@@ -843,6 +927,50 @@ export default function KycApprovalScreen() {
                     })}
                 </View>
 
+                {/* District / Community Scope Banner */}
+                {isRestrictedToDistrict && (
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: 10,
+                            borderRadius: 12,
+                            marginBottom: 10,
+                            borderWidth: 1,
+                            borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : 'rgba(245, 158, 11, 0.4)',
+                            backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : 'rgba(254, 243, 199, 0.7)',
+                        }}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                            <Award color="#d97706" size={16} />
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '800', color: isDark ? '#fcd34d' : '#92400e' }}>
+                                    {districtRoleTitle}
+                                    {userDistrict ? ` · ${userDistrict}` : ''}
+                                </Text>
+                                <Text style={{ fontSize: 10.5, color: isDark ? '#fbbf24' : '#b45309', marginTop: 1 }}>
+                                    {tr(
+                                        `केवल आपके क्षेत्र (${userDistrict || 'निर्दिष्ट जिला'}) का केवाईसी दिखाया जा रहा है।`,
+                                        `صرف آپ کے علاقے (${userDistrict || 'مخصوص ضلع'}) کی کے وائی سی دکھائی جا رہی ہے۔`,
+                                        `Showing KYC records scoped to your assigned area (${userDistrict || 'Assigned District'}).`
+                                    )}
+                                </Text>
+                                {!canPerformKycAction && (
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#fca5a5' : '#be123c', marginTop: 2 }}>
+                                        {tr(
+                                            '(केवल दृश्य मोड: सत्यापन की कार्रवाई केवल जिला संयोजक, सामुदायिक एडमिन या केंद्रीय व्यवस्थापक कर सकते हैं)',
+                                            '(صرف دیکھنے کا موڈ: صرف ڈسٹرکٹ کوآرڈینیٹر، کمیونٹی ایڈمن یا سینٹرل ایڈمن تصدیق کر سکتے ہیں)',
+                                            '(View Only: KYC actions can only be performed by District Coordinator, Community Admin, or Central Admins)'
+                                        )}
+                                    </Text>
+                                )}
+                            </View>
+                        </View>
+                    </View>
+                )}
+
                 {/* 1. Search Bar */}
                 <View style={[s.searchBarWrap, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
                     <Search color={theme.textSub} size={16} />
@@ -861,35 +989,37 @@ export default function KycApprovalScreen() {
                 </View>
 
                 {/* 2. District Filter Scroll */}
-                <View style={{ marginBottom: 14 }}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                        {DISTRICT_LIST.map((dist) => {
-                            const isDistActive = selectedDistrict === dist;
-                            return (
-                                <TouchableOpacity
-                                    key={dist}
-                                    onPress={() => setSelectedDistrict(dist)}
-                                    style={[
-                                        s.districtChip,
-                                        {
-                                            backgroundColor: isDistActive ? '#10b981' : theme.chipIdle,
-                                            borderColor: isDistActive ? '#10b981' : theme.cardBorder,
-                                        },
-                                    ]}
-                                >
-                                    <Text
+                {!isRestrictedToDistrict && (
+                    <View style={{ marginBottom: 14 }}>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                            {DISTRICT_LIST.map((dist) => {
+                                const isDistActive = selectedDistrict === dist;
+                                return (
+                                    <TouchableOpacity
+                                        key={dist}
+                                        onPress={() => setSelectedDistrict(dist)}
                                         style={[
-                                            s.districtChipText,
-                                            { color: isDistActive ? '#fff' : theme.textSub },
+                                            s.districtChip,
+                                            {
+                                                backgroundColor: isDistActive ? '#10b981' : theme.chipIdle,
+                                                borderColor: isDistActive ? '#10b981' : theme.cardBorder,
+                                            },
                                         ]}
                                     >
-                                        {dist === 'All' ? tr('सभी जिले', 'تمام اضلاع', 'All Districts') : dist}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </ScrollView>
-                </View>
+                                        <Text
+                                            style={[
+                                                s.districtChipText,
+                                                { color: isDistActive ? '#fff' : theme.textSub },
+                                            ]}
+                                        >
+                                            {dist === 'All' ? tr('सभी जिले', 'تمام اضلاع', 'All Districts') : dist}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </ScrollView>
+                    </View>
+                )}
 
                 {kycSection === 'primary' ? (
                     <>
@@ -1806,7 +1936,7 @@ export default function KycApprovalScreen() {
                             {/* Modal Actions */}
                             <View style={[s.modalFooter, { borderTopColor: theme.cardBorder }]}>
                                 {/* Row 1: Decision Action Buttons */}
-                                {(() => {
+                                {canPerformKycAction && (() => {
                                     const modalStatus = getUserStatus(selectedUser);
                                     const isApp = modalStatus === 'approved';
                                     const isRej = modalStatus === 'rejected';

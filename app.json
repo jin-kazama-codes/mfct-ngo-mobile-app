@@ -2,7 +2,7 @@
   "expo": {
     "name": "MFCT Trust",
     "slug": "mfct-ngo",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/ngo-logo.png",
     "scheme": "mfcttrust",
@@ -17,7 +17,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mfct.trust",
-      "versionCode": 4,
+      "versionCode": 5,
       "largeHeap": true
     },
     "web": {
@@ -50,7 +50,8 @@
         {
           "androidAppId": "ca-app-pub-9950098479644890~3856427364"
         }
-      ]
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true

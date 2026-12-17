@@ -7,17 +7,18 @@ import {
   Image,
   ActivityIndicator,
   Share,
-  Linking,
-  Alert,
 } from 'react-native';
 import { useGlobalSearchParams, router } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
 import { useColorScheme } from 'nativewind';
 import { getCampaignById } from '../../src/services/campaignService';
 import { Campaign } from '../../src/types';
 import { CampaignDetailsSkeleton } from '../../src/components/SkeletonLoader';
 import CampaignImageCarousel from '../../src/components/CampaignImageCarousel';
+import VideoPlayerModal, {
+  isDirectPlayableVideoUrl,
+  openExternalVideoUrl,
+} from '../../src/components/VideoPlayerModal';
 import {
   getLanguageCode,
   translateCategory,
@@ -45,7 +46,6 @@ import {
   Lock,
   Video,
   Play,
-  ExternalLink,
 } from 'lucide-react-native';
 
 export default function CampaignDetailsScreen() {
@@ -56,6 +56,7 @@ export default function CampaignDetailsScreen() {
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activeVideoUrl, setActiveVideoUrl] = useState<string | null>(null);
 
   const displayTitle = useDynamicTranslatedText(
     campaign ? translateCampaignTitle(campaign.title, lang) : '',
@@ -291,13 +292,11 @@ export default function CampaignDetailsScreen() {
                 onPress={async () => {
                   const targetUrl = campaign.videoUrl || campaign.video_url || '';
                   if (!targetUrl) return;
-                  try {
-                    await WebBrowser.openBrowserAsync(targetUrl);
-                  } catch {
-                    Linking.openURL(targetUrl).catch(() =>
-                      Alert.alert('Unable to Open', 'Could not open the campaign video link.')
-                    );
+                  if (isDirectPlayableVideoUrl(targetUrl)) {
+                    setActiveVideoUrl(targetUrl);
+                    return;
                   }
+                  await openExternalVideoUrl(targetUrl);
                 }}
                 className="relative rounded-xl overflow-hidden bg-slate-950 h-44 items-center justify-center"
               >
@@ -312,7 +311,7 @@ export default function CampaignDetailsScreen() {
                   <Play color="#0f172a" size={24} fill="#0f172a" />
                 </View>
                 <View className="mt-2.5 flex-row items-center gap-1.5 px-3 py-1 rounded-full bg-black/70">
-                  <ExternalLink color="#ffffff" size={12} />
+                  <Play color="#ffffff" size={12} fill="#ffffff" />
                   <Text className="text-white text-xs font-bold">
                     {lang === 'hi' ? 'वीडियो चलाएं' : lang === 'ur' ? 'ویڈیو چلائیں' : 'Watch Campaign Video'}
                   </Text>
@@ -431,6 +430,13 @@ export default function CampaignDetailsScreen() {
           <Text className="text-white font-black text-sm ml-2">{t('home.donate_now', 'Donate Now')}</Text>
         </TouchableOpacity>
       </View>
+
+      <VideoPlayerModal
+        visible={Boolean(activeVideoUrl)}
+        videoUrl={activeVideoUrl}
+        title={displayTitle}
+        onClose={() => setActiveVideoUrl(null)}
+      />
     </View>
   );
 }

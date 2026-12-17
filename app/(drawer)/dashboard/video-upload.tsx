@@ -16,7 +16,6 @@ import {
   DeviceEventEmitter,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as WebBrowser from 'expo-web-browser';
 import { useColorScheme } from 'nativewind';
 import { useTranslation } from 'react-i18next';
 import {
@@ -54,6 +53,10 @@ import {
 import { uploadVideoAssetToCloudinary } from '../../../src/services/storageService';
 import { getLanguageCode } from '../../../src/lib/translateEntity';
 import { copyToClipboard } from '../../../src/lib/clipboard';
+import VideoPlayerModal, {
+  isDirectPlayableVideoUrl,
+  openExternalVideoUrl,
+} from '../../../src/components/VideoPlayerModal';
 
 export const VIDEO_UPDATED_EVENT = 'mfct:videos-updated';
 
@@ -118,6 +121,7 @@ export default function VideoUploadAdminScreen() {
   const [editingVideo, setEditingVideo] = useState<VideoUpload | null>(null);
   const [deleteConfirmVideo, setDeleteConfirmVideo] = useState<VideoUpload | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<{ url: string; title: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Upload form state
@@ -359,18 +363,13 @@ export default function VideoUploadAdminScreen() {
     }
   };
 
-  const handleOpenVideo = async (videoUrl: string) => {
+  const handleOpenVideo = async (videoUrl: string, title?: string) => {
     if (!videoUrl) return;
-    try {
-      await WebBrowser.openBrowserAsync(videoUrl);
-    } catch {
-      Linking.openURL(videoUrl).catch(() =>
-        Alert.alert(
-          tr('खुल नहीं सका', 'کھل نہیں سکا', 'Unable to Open'),
-          tr('वीडियो लिंक खोला नहीं जा सका।', 'ویڈیو لنک نہیں کھولا جا سکا۔', 'Could not open video link.')
-        )
-      );
+    if (isDirectPlayableVideoUrl(videoUrl)) {
+      setActiveVideo({ url: videoUrl, title: title || '' });
+      return;
     }
+    await openExternalVideoUrl(videoUrl);
   };
 
   const handleCopyOrShareLink = async (url: string, id: string) => {
@@ -716,7 +715,7 @@ export default function VideoUploadAdminScreen() {
                   {/* Video Thumbnail + Play Overlay */}
                   <TouchableOpacity
                     activeOpacity={0.85}
-                    onPress={() => handleOpenVideo(videoUrl)}
+                    onPress={() => handleOpenVideo(videoUrl, video.title)}
                     className="h-44 bg-slate-950 items-center justify-center relative"
                   >
                     {hasValidThumb ? (
@@ -785,7 +784,7 @@ export default function VideoUploadAdminScreen() {
                     {/* Actions */}
                     <View className="flex-row items-center gap-2 pt-1">
                       <TouchableOpacity
-                        onPress={() => handleOpenVideo(videoUrl)}
+                        onPress={() => handleOpenVideo(videoUrl, video.title)}
                         className="flex-1 py-2.5 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 flex-row items-center justify-center gap-1.5"
                       >
                         <Play color={isDark ? '#818cf8' : '#4f46e5'} size={14} />
@@ -806,7 +805,7 @@ export default function VideoUploadAdminScreen() {
                       </TouchableOpacity>
 
                       <TouchableOpacity
-                        onPress={() => handleOpenVideo(videoUrl)}
+                        onPress={() => openExternalVideoUrl(videoUrl)}
                         className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800"
                       >
                         <ExternalLink color={isDark ? '#cbd5e1' : '#475569'} size={16} />
@@ -1357,6 +1356,13 @@ export default function VideoUploadAdminScreen() {
           </View>
         </View>
       </Modal>
+
+      <VideoPlayerModal
+        visible={Boolean(activeVideo)}
+        videoUrl={activeVideo?.url || null}
+        title={activeVideo?.title}
+        onClose={() => setActiveVideo(null)}
+      />
     </View>
   );
 }
