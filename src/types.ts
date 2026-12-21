@@ -209,7 +209,7 @@ export interface Donation {
   receiptNumber: string;
   district?: string;
   wakalahInformation?: WakalahInformation[];
-  paymentType?: 'donation' | 'member_monthly' | 'female_monthly' | 'combined_monthly' | string;
+  paymentType?: 'donation' | 'member_monthly' | 'female_monthly' | string;
   payment_type?: string;
   femaleMemberId?: string;
   female_member_id?: string;
