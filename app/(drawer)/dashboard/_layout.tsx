@@ -167,6 +167,7 @@ function CustomDrawerContent(props: any) {
           { name: 'financial-analytics', label: t('admin.tabFinancialAnalytics', 'Financial Analytics'), icon: TrendingUp, show: true },
           { name: 'kyc-aproved', label: t('admin.tabKycQueue', 'KYC Approvals'), icon: UserCheck, show: true },
           { name: 'utr-aproved', label: t('admin.tabUtrAudit', 'UTR Payment Desk'), icon: ShieldCheck, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'campaigns', label: t('admin.tabCampaigns', 'Manage Campaigns'), icon: PlusCircle, show: true },
           { name: 'communities', label: t('admin.tabCommunitiesManage', 'Manage Communities'), icon: Building2, show: true },
           { name: 'manage-users', label: t('admin.tabUsersManage', 'Manage Users'), icon: Users, show: true },
@@ -189,6 +190,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -209,6 +211,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -224,6 +227,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -239,6 +243,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -254,6 +259,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -270,6 +276,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -287,6 +294,7 @@ function CustomDrawerContent(props: any) {
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
           { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
+          { name: 'monthly-payments', label: t('admin.tabMonthlyPayments', 'Monthly Payment'), icon: Calendar, show: true },
           { name: 'nominee-details', label: t('admin.tabNominee', 'Nominee Details'), icon: UserCheck, show: true },
           { name: 'member-bank-details', label: t('admin.tabMemberBank', 'Bank Account Details'), icon: Building, show: true },
           { name: 'female-members', label: t('admin.tabFemaleMembers', 'Female Family Members'), icon: Heart, show: true },
@@ -640,6 +648,7 @@ export default function DashboardDrawerLayout() {
       <Drawer.Screen name="district-committee" options={{ title: t('admin.tabDistrictCommittee', 'District Committee') }} />
       <Drawer.Screen name="my-id-card" options={{ title: t('nav.myCard', 'My ID Card') }} />
       <Drawer.Screen name="myDonation" options={{ title: t('admin.tabDonations', 'My Donations Receipts') }} />
+      <Drawer.Screen name="monthly-payments" options={{ title: t('admin.tabMonthlyPayments', 'Monthly Payment') }} />
       <Drawer.Screen name="financial-analytics" options={{ title: t('admin.tabFinancialAnalytics', 'Financial Analytics') }} />
       <Drawer.Screen name="utr-aproved" options={{ title: t('admin.tabUtrAudit', 'UTR Payment Desk') }} />
       <Drawer.Screen name="kyc-aproved" options={{ title: t('admin.tabKycQueue', 'KYC Approvals') }} />

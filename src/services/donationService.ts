@@ -85,7 +85,18 @@ export async function getDonations(donorId?: string): Promise<Donation[]> {
     if (donorId) query = query.eq('donor_id', donorId);
     const { data, error } = await query;
     if (error) throw error;
-    return sortDonationsByLatest((data ?? []).map(mapRow));
+    const regularOnly = (data ?? []).filter((r: Record<string, unknown>) => {
+      const pType = String(r.payment_type || r.paymentType || '').trim();
+      if (pType === 'member_monthly' || pType === 'female_monthly' || pType === 'combined_monthly') {
+        return false;
+      }
+      const title = String(r.campaign_title || r.campaignTitle || '').toLowerCase();
+      if (!pType && title.startsWith('monthly fee')) {
+        return false;
+      }
+      return true;
+    });
+    return sortDonationsByLatest(regularOnly.map(mapRow));
   } catch (err) {
     console.warn('getDonations warning:', err);
     return [];
@@ -172,12 +183,67 @@ export async function createDonation(donation: CreateDonationInput): Promise<Don
   };
 
   const pType = donation.paymentType || donation.payment_type;
-  if (pType) payload.payment_type = pType;
   const fId = donation.femaleMemberId || donation.female_member_id;
-  if (fId) payload.female_member_id = fId;
   const fName = donation.femaleMemberName || donation.female_member_name;
-  if (fName) payload.female_member_name = fName;
   const bMonth = donation.billingMonth || donation.billing_month;
+
+  // Route monthly fee payments to the dedicated monthly_payments table
+  const isMonthlyRecord =
+    pType === 'member_monthly' ||
+    pType === 'female_monthly' ||
+    pType === 'combined_monthly';
+  if (isMonthlyRecord) {
+    const memberType: 'primary' | 'secondary' | 'combined' =
+      pType === 'combined_monthly'
+        ? 'combined'
+        : pType === 'female_monthly' || Boolean(fId)
+          ? 'secondary'
+          : 'primary';
+
+    const monthlyPayload: Record<string, any> = {
+      id: `mp_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`,
+      transaction_id: donation.razorpayOrderId || donation.transactionId || `TXN${Math.floor(100000000 + Math.random() * 900000000)}`,
+      utr_number: donation.razorpayPaymentId || trimmedUtr || null,
+      receipt_number: donation.receiptNumber || `MP-${Date.now().toString().slice(-6)}`,
+      user_id: donorId,
+      donor_id: donorId,
+      donor_name: donation.donorName.trim(),
+      donor_role: donation.donorRole || 'member',
+      member_type: memberType,
+      payment_type: pType,
+      female_member_id: fId || null,
+      female_member_name: fName || null,
+      amount_inr: Number(donation.amountINR || 0),
+      billing_month: bMonth || null,
+      monthly_breakdown: breakdown && breakdown.length > 0 ? JSON.stringify(breakdown) : null,
+      payment_method: donation.paymentMethod || 'UPI',
+      payment_screenshot_url: donation.paymentScreenshotUrl || null,
+      razorpay_payment_id: donation.razorpayPaymentId || null,
+      campaign_title: donation.campaignTitle || 'Monthly Fee',
+      community_name: donation.communityName || 'Mohammad Faeem Charitable Trust (MFCT)',
+      district: donation.district || null,
+      category: donation.category || 'General',
+      status: isVerifiedRazorpay ? 'verified' : (donation.status || 'pending_verification'),
+      date: donation.date || new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: mpData, error: mpError } = await supabase
+      .from('monthly_payments')
+      .insert(monthlyPayload)
+      .select()
+      .single();
+
+    if (!mpError && mpData) {
+      return mapRow(mpData);
+    }
+    console.warn('Could not save monthly payment to monthly_payments table, falling back:', mpError?.message);
+  }
+
+  if (pType) payload.payment_type = pType;
+  if (fId) payload.female_member_id = fId;
+  if (fName) payload.female_member_name = fName;
   if (bMonth) payload.billing_month = bMonth;
   if (breakdown && breakdown.length > 0) {
     payload.monthly_breakdown = JSON.stringify(breakdown);
