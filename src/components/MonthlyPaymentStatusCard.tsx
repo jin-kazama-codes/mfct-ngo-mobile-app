@@ -27,6 +27,7 @@ import {
 } from 'lucide-react-native';
 import { Donation, FemaleFamilyMember, Language, User } from '../types';
 import { getDonations } from '../services/donationService';
+import { getMonthlyPayments } from '../services/monthlyPaymentService';
 import { getFemaleFamilyMembers } from '../services/memberService';
 import { updateUser } from '../services/userService';
 import {
@@ -85,11 +86,13 @@ export const MonthlyPaymentStatusCard: React.FC<MonthlyPaymentStatusCardProps> =
   const loadData = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const [donList, famList] = await Promise.all([
+      const [donList, monthlyList, famList] = await Promise.all([
         getDonations(user.id),
+        getMonthlyPayments({ userId: user.id }),
         getFemaleFamilyMembers(user.id),
       ]);
-      setDonations(donList || []);
+      const seen = new Set(monthlyList.map((m) => m.id));
+      setDonations([...monthlyList, ...(donList || []).filter((d) => !seen.has(d.id))]);
       setFemaleMembers(famList || []);
     } catch (err) {
       console.warn('MonthlyPaymentStatusCard loadData warning:', err);
