@@ -14,8 +14,8 @@ import {
 export interface MonthlyPaymentRecord extends Donation {
   userId?: string;
   user_id?: string;
-  memberType?: 'primary' | 'secondary' | 'combined';
-  member_type?: 'primary' | 'secondary' | 'combined';
+  memberType?: 'primary' | 'secondary';
+  member_type?: 'primary' | 'secondary';
   razorpaySubscriptionId?: string;
   razorpay_subscription_id?: string;
   razorpayPaymentId?: string;
@@ -40,14 +40,12 @@ export function mapMonthlyPaymentRow(row: Record<string, unknown>): MonthlyPayme
   const rawPaymentType = ((row.paymentType || row.payment_type || 'member_monthly') as string).trim();
   const rawFemaleId = (row.femaleMemberId || row.female_member_id) as string | undefined;
   const rawMemberType = ((row.memberType || row.member_type || '') as string).trim();
-  const memberType: 'primary' | 'secondary' | 'combined' =
-    rawMemberType === 'secondary' || rawMemberType === 'combined' || rawMemberType === 'primary'
+  const memberType: 'primary' | 'secondary' =
+    rawMemberType === 'secondary' || rawMemberType === 'primary'
       ? rawMemberType
-      : rawPaymentType === 'combined_monthly'
-        ? 'combined'
-        : rawPaymentType === 'female_monthly' || Boolean(rawFemaleId)
-          ? 'secondary'
-          : 'primary';
+      : rawPaymentType === 'female_monthly' || Boolean(rawFemaleId)
+        ? 'secondary'
+        : 'primary';
 
   const resolvedUserId = (row.userId || row.user_id || row.donorId || row.donor_id || 'anonymous') as string;
 
@@ -100,7 +98,7 @@ export function mapMonthlyPaymentRow(row: Record<string, unknown>): MonthlyPayme
 
 export async function getMonthlyPayments(options?: {
   userId?: string;
-  memberType?: 'primary' | 'secondary' | 'combined';
+  memberType?: 'primary' | 'secondary';
 }): Promise<MonthlyPaymentRecord[]> {
   try {
     let query = supabase
@@ -134,7 +132,7 @@ export async function createMonthlyPayment(
   input: Partial<MonthlyPaymentRecord> & {
     amountINR: number;
     donorName: string;
-    memberType?: 'primary' | 'secondary' | 'combined';
+    memberType?: 'primary' | 'secondary';
   }
 ): Promise<MonthlyPaymentRecord> {
   const userId =
@@ -149,14 +147,10 @@ export async function createMonthlyPayment(
     input.payment_type ||
     (fId ? 'female_monthly' : 'member_monthly');
 
-  const memberType: 'primary' | 'secondary' | 'combined' =
+  const memberType: 'primary' | 'secondary' =
     input.memberType ||
     input.member_type ||
-    (pType === 'combined_monthly'
-      ? 'combined'
-      : pType === 'female_monthly' || Boolean(fId)
-        ? 'secondary'
-        : 'primary');
+    (pType === 'female_monthly' || Boolean(fId) ? 'secondary' : 'primary');
 
   const now = new Date();
   const nowIso = now.toISOString();

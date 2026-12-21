@@ -87,7 +87,7 @@ export async function getDonations(donorId?: string): Promise<Donation[]> {
     if (error) throw error;
     const regularOnly = (data ?? []).filter((r: Record<string, unknown>) => {
       const pType = String(r.payment_type || r.paymentType || '').trim();
-      if (pType === 'member_monthly' || pType === 'female_monthly' || pType === 'combined_monthly') {
+      if (pType === 'member_monthly' || pType === 'female_monthly') {
         return false;
       }
       const title = String(r.campaign_title || r.campaignTitle || '').toLowerCase();
@@ -190,15 +190,12 @@ export async function createDonation(donation: CreateDonationInput): Promise<Don
   // Route monthly fee payments to the dedicated monthly_payments table
   const isMonthlyRecord =
     pType === 'member_monthly' ||
-    pType === 'female_monthly' ||
-    pType === 'combined_monthly';
+    pType === 'female_monthly';
   if (isMonthlyRecord) {
-    const memberType: 'primary' | 'secondary' | 'combined' =
-      pType === 'combined_monthly'
-        ? 'combined'
-        : pType === 'female_monthly' || Boolean(fId)
-          ? 'secondary'
-          : 'primary';
+    const memberType: 'primary' | 'secondary' =
+      pType === 'female_monthly' || Boolean(fId)
+        ? 'secondary'
+        : 'primary';
 
     const monthlyPayload: Record<string, any> = {
       id: `mp_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`,
@@ -348,7 +345,6 @@ async function syncMonthlyFeeSnapshot(row: Record<string, unknown>): Promise<voi
     const isMonthly =
       pType === 'member_monthly' ||
       pType === 'female_monthly' ||
-      pType === 'combined_monthly' ||
       Boolean(breakdown) ||
       title.startsWith('monthly fee');
 
@@ -365,7 +361,6 @@ async function syncMonthlyFeeSnapshot(row: Record<string, unknown>): Promise<voi
     const includesPrimary = breakdown
       ? breakdown.some((b) => b.targetType === 'primary')
       : pType === 'member_monthly' ||
-        pType === 'combined_monthly' ||
         (!pType && (title.includes('primary') || title.includes('self')));
 
     if (includesPrimary && donorId && donorId !== 'anonymous') {

@@ -9,7 +9,6 @@ import {
   DeviceEventEmitter,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useColorScheme } from 'nativewind';
 import { MONTHLY_EVENTS, useAppState } from '../../../src/context/AppStateProvider';
@@ -33,7 +32,6 @@ import {
   Heart,
   User as UserIcon,
   Users,
-  IndianRupee,
 } from 'lucide-react-native';
 import { getLanguageCode } from '../../../src/lib/translateEntity';
 import { downloadDonationPaymentSlipPdf } from '../../../src/services/receiptPdfService';
@@ -46,7 +44,6 @@ export default function MonthlyPaymentsScreen() {
   const { activeUser, currentRole } = useAppState();
   const { t, i18n } = useTranslation();
   const lang = getLanguageCode(i18n.language) as Language;
-  const router = useRouter();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === 'dark';
 
@@ -120,11 +117,11 @@ export default function MonthlyPaymentsScreen() {
     [records]
   );
   const primaryCount = useMemo(
-    () => records.filter((r) => r.memberType === 'primary' || r.memberType === 'combined').length,
+    () => records.filter((r) => r.memberType === 'primary').length,
     [records]
   );
   const secondaryCount = useMemo(
-    () => records.filter((r) => r.memberType === 'secondary' || r.memberType === 'combined').length,
+    () => records.filter((r) => r.memberType === 'secondary').length,
     [records]
   );
 
@@ -181,24 +178,6 @@ export default function MonthlyPaymentsScreen() {
                 </Text>
               </View>
             </View>
-
-            {!isAdminViewer && (
-              <TouchableOpacity
-                onPress={() =>
-                  router.push({
-                    pathname: '/(stacks)/donation',
-                    params: { initialMode: 'monthly_fee', preselectedIds: 'primary' },
-                  })
-                }
-                activeOpacity={0.85}
-                className="bg-amber-400 px-3 py-2 rounded-xl flex-row items-center gap-1"
-              >
-                <IndianRupee color="#064e3b" size={13} />
-                <Text className="text-emerald-950 font-extrabold text-xs">
-                  {tr('जमा करें', 'ادائیگی', 'Pay')}
-                </Text>
-              </TouchableOpacity>
-            )}
           </View>
 
           <View className="pt-3 border-t border-white/15">
@@ -293,7 +272,6 @@ export default function MonthlyPaymentsScreen() {
           <View className="gap-3">
             {paginatedRecords.map((rec) => {
               const isSecondary = rec.memberType === 'secondary';
-              const isCombined = rec.memberType === 'combined';
               const breakdown = parseMonthlyBreakdown(rec.monthlyBreakdown ?? rec.monthly_breakdown);
               const monthLabel = rec.billingMonth
                 ? formatBillingMonthLabel(rec.billingMonth, lang)
@@ -311,15 +289,11 @@ export default function MonthlyPaymentsScreen() {
                           className={`flex-row items-center gap-1 px-2 py-0.5 rounded-full ${
                             isSecondary
                               ? 'bg-pink-100 dark:bg-pink-950/50'
-                              : isCombined
-                                ? 'bg-purple-100 dark:bg-purple-950/50'
-                                : 'bg-blue-100 dark:bg-blue-950/50'
+                              : 'bg-blue-100 dark:bg-blue-950/50'
                           }`}
                         >
                           {isSecondary ? (
                             <Heart size={10} color={isDark ? '#f9a8d4' : '#be185d'} />
-                          ) : isCombined ? (
-                            <Users size={10} color={isDark ? '#d8b4fe' : '#7e22ce'} />
                           ) : (
                             <UserIcon size={10} color={isDark ? '#93c5fd' : '#1d4ed8'} />
                           )}
@@ -327,16 +301,12 @@ export default function MonthlyPaymentsScreen() {
                             className={`text-[10px] font-extrabold ${
                               isSecondary
                                 ? 'text-pink-700 dark:text-pink-300'
-                                : isCombined
-                                  ? 'text-purple-700 dark:text-purple-300'
-                                  : 'text-blue-700 dark:text-blue-300'
+                                : 'text-blue-700 dark:text-blue-300'
                             }`}
                           >
                             {isSecondary
                               ? tr('द्वितीयक सदस्य', 'سیکنڈری ممبر', 'Secondary')
-                              : isCombined
-                                ? tr('दोनों', 'دونوں', 'Combined')
-                                : tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary')}
+                              : tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary')}
                           </Text>
                         </View>
 
