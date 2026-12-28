@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useColorScheme } from 'nativewind';
 import { MONTHLY_EVENTS, useAppState } from '../../../src/context/AppStateProvider';
 import { MonthlyPaymentStatusCard } from '../../../src/components/MonthlyPaymentStatusCard';
+import { MonthlyPaymentReminder } from '../../../src/components/MonthlyPaymentReminder';
 import {
   DashboardHomeSkeleton,
   DistrictPresidentSkeleton,
@@ -390,6 +391,9 @@ export default function DashboardIndex() {
 
     return (
       <View className="flex-1 bg-slate-50 dark:bg-slate-950">
+        <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+          <MonthlyPaymentReminder user={activeUser} showPopupOnMount />
+        </View>
         {/* Active Role Dashboard */}
         <View className="flex-1">
           {renderRoleDashboard()}
@@ -412,6 +416,7 @@ export default function DashboardIndex() {
 
     return (
       <ScrollView className="flex-1 bg-slate-50 dark:bg-slate-950" contentContainerStyle={{ padding: 16 }}>
+        <MonthlyPaymentReminder user={activeUser} showPopupOnMount />
         {/* User Card */}
         <View className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 mb-4 flex-row items-center gap-4">
           <View className="w-14 h-14 rounded-full bg-emerald-500 items-center justify-center">
@@ -583,6 +588,7 @@ export default function DashboardIndex() {
 
     return (
       <ScrollView className="flex-1 bg-slate-50 dark:bg-slate-950" contentContainerStyle={{ padding: 16 }}>
+        <MonthlyPaymentReminder user={activeUser} showPopupOnMount />
         {/* Top Banner */}
         <View className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 mb-4 shadow-sm">
           <View className="flex-row items-center justify-between">
@@ -926,6 +932,7 @@ export default function DashboardIndex() {
 
   return (
     <ScrollView className="flex-1 bg-slate-50 dark:bg-slate-950" contentContainerStyle={{ padding: 16 }}>
+      <MonthlyPaymentReminder user={activeUser} showPopupOnMount />
       {/* Super Admin Header */}
       <View className="bg-slate-900 dark:bg-slate-950 p-5 rounded-2xl border border-slate-800 mb-4">
         <View className="flex-row items-center justify-between">

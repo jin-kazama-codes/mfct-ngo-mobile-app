@@ -67,6 +67,7 @@ import {
   AlertCircle,
   X,
   Camera,
+  Image as ImageIcon,
   CheckCircle2,
   Printer,
   QrCode,
@@ -118,6 +119,11 @@ export default function FemaleMembersScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [aadhaarFrontUri, setAadhaarFrontUri] = useState<string | null>(null);
   const [aadhaarBackUri, setAadhaarBackUri] = useState<string | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'photo' | 'front' | 'back' | 'receipt' | null>(null);
+  const [showDobPicker, setShowDobPicker] = useState(false);
+  const [dobYear, setDobYear] = useState(new Date().getFullYear() - 25);
+  const [dobMonth, setDobMonth] = useState(1);
+  const [dobDay, setDobDay] = useState(1);
 
   // Lightbox / Image Preview Modal
   const [previewModal, setPreviewModal] = useState<{ url: string; title: string } | null>(null);
@@ -236,33 +242,73 @@ export default function FemaleMembersScreen() {
     setModalVisible(true);
   };
 
-  const pickImage = async (field: 'photo' | 'front' | 'back' | 'receipt') => {
+  const pickImage = (field: 'photo' | 'front' | 'back' | 'receipt') => {
+    setPickerTarget(field);
+  };
+
+  const handlePickMedia = async (source: 'camera' | 'gallery') => {
+    const field = pickerTarget;
+    setPickerTarget(null);
+    if (!field) return;
+
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert(
-          tr('अनुमति अस्वीकृत', 'اجازت مسترد کر دی گئی', 'Permission Denied'),
-          tr('फोटो चुनने के लिए गैलरी अनुमति आवश्यक है।', 'گیلری کی اجازت درکار ہے۔', 'Gallery permission is required to choose photos.')
-        );
-        return;
-      }
+      if (source === 'camera') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          Alert.alert(
+            tr('अनुमति आवश्यक', 'اجازت درکار ہے', 'Permission Required'),
+            tr('फोटो लेने के लिए कैमरे की अनुमति आवश्यक है।', 'تصویر لینے کے لیے کیمرے کی اجازت درکار ہے۔', 'Camera permission is required to take photos.')
+          );
+          return;
+        }
 
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.8,
-      });
+        const res = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          allowsEditing: field === 'photo',
+          aspect: field === 'photo' ? [1, 1] : undefined,
+          quality: 0.8,
+        });
 
-      if (!res.canceled && res.assets && res.assets.length > 0) {
-        const uri = res.assets[0].uri;
-        if (field === 'receipt') {
-          setScreenshotUri(uri);
-        } else if (field === 'photo') {
-          setPhotoUri(uri);
-        } else if (field === 'front') {
-          setAadhaarFrontUri(uri);
-        } else if (field === 'back') {
-          setAadhaarBackUri(uri);
+        if (!res.canceled && res.assets && res.assets.length > 0) {
+          const uri = res.assets[0].uri;
+          if (field === 'receipt') {
+            setScreenshotUri(uri);
+          } else if (field === 'photo') {
+            setPhotoUri(uri);
+          } else if (field === 'front') {
+            setAadhaarFrontUri(uri);
+          } else if (field === 'back') {
+            setAadhaarBackUri(uri);
+          }
+        }
+      } else {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          Alert.alert(
+            tr('अनुमति अस्वीकृत', 'اجازت مسترد کر دی گئی', 'Permission Denied'),
+            tr('फोटो चुनने के लिए गैलरी अनुमति आवश्यक है।', 'گیلری کی اجازت درکار ہے۔', 'Gallery permission is required to choose photos.')
+          );
+          return;
+        }
+
+        const res = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          aspect: field === 'photo' ? [1, 1] : undefined,
+          quality: 0.8,
+        });
+
+        if (!res.canceled && res.assets && res.assets.length > 0) {
+          const uri = res.assets[0].uri;
+          if (field === 'receipt') {
+            setScreenshotUri(uri);
+          } else if (field === 'photo') {
+            setPhotoUri(uri);
+          } else if (field === 'front') {
+            setAadhaarFrontUri(uri);
+          } else if (field === 'back') {
+            setAadhaarBackUri(uri);
+          }
         }
       }
     } catch (err: any) {
@@ -1233,13 +1279,37 @@ export default function FemaleMembersScreen() {
 
                 <View style={{ flex: 1 }}>
                   <Text style={[s.inputLabel, { color: textPri }]}>{tr('जन्म तिथि', 'تاریخ پیدائش', 'DOB')}</Text>
-                  <TextInput
-                    style={[s.input, { backgroundColor: isDark ? '#0f172a' : '#f8fafc', color: textPri, borderColor: borderCol }]}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={textSec}
-                    value={dob}
-                    onChangeText={setDob}
-                  />
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      const match = dob.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+                      if (match) {
+                        setDobYear(Number(match[1]));
+                        setDobMonth(Number(match[2]));
+                        setDobDay(Number(match[3]));
+                      } else {
+                        setDobYear(new Date().getFullYear() - 25);
+                        setDobMonth(1);
+                        setDobDay(1);
+                      }
+                      setShowDobPicker(true);
+                    }}
+                    style={[
+                      s.input,
+                      {
+                        backgroundColor: isDark ? '#0f172a' : '#f8fafc',
+                        borderColor: borderCol,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      },
+                    ]}
+                  >
+                    <Text style={{ fontSize: 14, color: dob ? textPri : textSec }}>
+                      {dob || 'YYYY-MM-DD'}
+                    </Text>
+                    <Calendar color={textSec} size={16} />
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -1572,6 +1642,328 @@ export default function FemaleMembersScreen() {
               </View>
             </ScrollView>
           </View>
+
+          {showDobPicker && (() => {
+            const currentYear = new Date().getFullYear();
+            const years = Array.from({ length: currentYear - 1924 }, (_, idx) => currentYear - idx);
+            const months = [
+              { num: 1, label: 'Jan (01)' },
+              { num: 2, label: 'Feb (02)' },
+              { num: 3, label: 'Mar (03)' },
+              { num: 4, label: 'Apr (04)' },
+              { num: 5, label: 'May (05)' },
+              { num: 6, label: 'Jun (06)' },
+              { num: 7, label: 'Jul (07)' },
+              { num: 8, label: 'Aug (08)' },
+              { num: 9, label: 'Sep (09)' },
+              { num: 10, label: 'Oct (10)' },
+              { num: 11, label: 'Nov (11)' },
+              { num: 12, label: 'Dec (12)' },
+            ];
+            const maxDays = new Date(dobYear, dobMonth, 0).getDate();
+            const safeDay = Math.min(dobDay, maxDays);
+            const days = Array.from({ length: maxDays }, (_, idx) => idx + 1);
+
+            return (
+              <TouchableOpacity
+                activeOpacity={1}
+                onPress={() => setShowDobPicker(false)}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  left: 0,
+                  backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                  justifyContent: 'flex-end',
+                }}
+              >
+                <View
+                  onStartShouldSetResponder={() => true}
+                  style={{
+                    backgroundColor: cardBg,
+                    borderTopLeftRadius: 24,
+                    borderTopRightRadius: 24,
+                    padding: 20,
+                    borderTopWidth: 1,
+                    borderColor: borderCol,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: textPri }}>
+                      {tr('जन्म तिथि चुनें', 'تاریخ پیدائش منتخب کریں', 'Select Date of Birth')}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => setShowDobPicker(false)}
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: 16,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: isDark ? '#1e293b' : '#f1f5f9',
+                      }}
+                    >
+                      <X color={textSec} size={18} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 8, height: 220, marginBottom: 16 }}>
+                    {/* Day */}
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: textSec, textAlign: 'center', marginBottom: 6 }}>
+                        {tr('दिन', 'دن', 'Day')}
+                      </Text>
+                      <ScrollView showsVerticalScrollIndicator={false} style={{ borderRadius: 12, borderWidth: 1, borderColor: borderCol }}>
+                        {days.map((d) => {
+                          const selected = d === safeDay;
+                          return (
+                            <TouchableOpacity
+                              key={d}
+                              onPress={() => setDobDay(d)}
+                              style={{
+                                paddingVertical: 10,
+                                alignItems: 'center',
+                                backgroundColor: selected ? '#059669' : 'transparent',
+                              }}
+                            >
+                              <Text style={{ fontSize: 14, fontWeight: selected ? '800' : '600', color: selected ? '#ffffff' : textPri }}>
+                                {String(d).padStart(2, '0')}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+
+                    {/* Month */}
+                    <View style={{ flex: 1.4 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: textSec, textAlign: 'center', marginBottom: 6 }}>
+                        {tr('माह', 'ماہ', 'Month')}
+                      </Text>
+                      <ScrollView showsVerticalScrollIndicator={false} style={{ borderRadius: 12, borderWidth: 1, borderColor: borderCol }}>
+                        {months.map((m) => {
+                          const selected = m.num === dobMonth;
+                          return (
+                            <TouchableOpacity
+                              key={m.num}
+                              onPress={() => setDobMonth(m.num)}
+                              style={{
+                                paddingVertical: 10,
+                                alignItems: 'center',
+                                backgroundColor: selected ? '#059669' : 'transparent',
+                              }}
+                            >
+                              <Text style={{ fontSize: 13, fontWeight: selected ? '800' : '600', color: selected ? '#ffffff' : textPri }}>
+                                {m.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+
+                    {/* Year */}
+                    <View style={{ flex: 1.1 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: textSec, textAlign: 'center', marginBottom: 6 }}>
+                        {tr('वर्ष', 'سال', 'Year')}
+                      </Text>
+                      <ScrollView showsVerticalScrollIndicator={false} style={{ borderRadius: 12, borderWidth: 1, borderColor: borderCol }}>
+                        {years.map((y) => {
+                          const selected = y === dobYear;
+                          return (
+                            <TouchableOpacity
+                              key={y}
+                              onPress={() => setDobYear(y)}
+                              style={{
+                                paddingVertical: 10,
+                                alignItems: 'center',
+                                backgroundColor: selected ? '#059669' : 'transparent',
+                              }}
+                            >
+                              <Text style={{ fontSize: 14, fontWeight: selected ? '800' : '600', color: selected ? '#ffffff' : textPri }}>
+                                {y}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setDob('');
+                        setShowDobPicker(false);
+                      }}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 14,
+                        paddingVertical: 13,
+                        backgroundColor: isDark ? '#1e293b' : '#f1f5f9',
+                      }}
+                    >
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: textSec }}>
+                        {tr('साफ़ करें', 'صاف کریں', 'Clear')}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={() => {
+                        const formatted = `${dobYear}-${String(dobMonth).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+                        setDob(formatted);
+                        if (!age.trim()) {
+                          const today = new Date();
+                          let calcAge = today.getFullYear() - dobYear;
+                          const mDiff = today.getMonth() + 1 - dobMonth;
+                          if (mDiff < 0 || (mDiff === 0 && today.getDate() < safeDay)) {
+                            calcAge--;
+                          }
+                          if (calcAge >= 0) setAge(String(calcAge));
+                        }
+                        setShowDobPicker(false);
+                      }}
+                      style={{
+                        flex: 2,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        borderRadius: 14,
+                        paddingVertical: 13,
+                        backgroundColor: '#059669',
+                      }}
+                    >
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffffff' }}>
+                        {tr('चुनें', 'منتخب کریں', 'Confirm Date')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })()}
+
+          {pickerTarget !== null && (
+            <TouchableOpacity
+              activeOpacity={1}
+              onPress={() => setPickerTarget(null)}
+              style={{
+                position: 'absolute',
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0,
+                backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                justifyContent: 'flex-end',
+              }}
+            >
+              <View
+                onStartShouldSetResponder={() => true}
+                style={{
+                  backgroundColor: cardBg,
+                  borderTopLeftRadius: 24,
+                  borderTopRightRadius: 24,
+                  padding: 20,
+                  borderTopWidth: 1,
+                  borderColor: borderCol,
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: textPri }}>
+                    {pickerTarget === 'photo'
+                      ? tr('फ़ोटो अपलोड करें', 'تصویر اپلوڈ کریں', 'Upload Photo')
+                      : pickerTarget === 'front'
+                        ? tr('आधार कार्ड - सामने (Front)', 'آدھار کارڈ - سامنے', 'Aadhaar Card (Front)')
+                        : pickerTarget === 'back'
+                          ? tr('आधार कार्ड - पीछे (Back)', 'آدھار کارڈ - پیچھے', 'Aadhaar Card (Back)')
+                          : tr('भुगतान स्क्रीनशॉट अपलोड करें', 'ادائیگی کی رسید اپلوڈ کریں', 'Upload Payment Receipt')}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => setPickerTarget(null)}
+                    style={{
+                      width: 32,
+                      height: 32,
+                      borderRadius: 16,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: isDark ? '#1e293b' : '#f1f5f9',
+                    }}
+                  >
+                    <X color={textSec} size={18} />
+                  </TouchableOpacity>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
+                  <TouchableOpacity
+                    onPress={() => handlePickMedia('camera')}
+                    activeOpacity={0.7}
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: borderCol,
+                      backgroundColor: isDark ? '#1e293b' : '#ffffff',
+                      padding: 16,
+                    }}
+                  >
+                    <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#064e3b' : '#ecfdf5', marginBottom: 8 }}>
+                      <Camera color="#059669" size={24} />
+                    </View>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: textPri }}>
+                      {tr('कैमरा का उपयोग करें', 'کیمرا استعمال کریں', 'Use Camera')}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: textSec, marginTop: 2 }}>
+                      {tr('नई तस्वीर लें', 'نئی تصویر لیں', 'Take a new photo')}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => handlePickMedia('gallery')}
+                    activeOpacity={0.7}
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: borderCol,
+                      backgroundColor: isDark ? '#1e293b' : '#ffffff',
+                      padding: 16,
+                    }}
+                  >
+                    <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? '#1e3a8a' : '#eff6ff', marginBottom: 8 }}>
+                      <ImageIcon color="#2563eb" size={24} />
+                    </View>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: textPri }}>
+                      {tr('गैलरी से चुनें', 'گیلری سے منتخب کریں', 'Choose from Gallery')}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: textSec, marginTop: 2 }}>
+                      {tr('फ़ाइल / छवि चुनें', 'فائل / تصویر منتخب کریں', 'Select file / image')}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => setPickerTarget(null)}
+                  style={{
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 14,
+                    paddingVertical: 14,
+                    backgroundColor: isDark ? '#1e293b' : '#f1f5f9',
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: textSec }}>
+                    {tr('रद्द करें', 'منسوخ کریں', 'Cancel')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableOpacity>
+          )}
         </KeyboardAvoidingView>
       </Modal>
 

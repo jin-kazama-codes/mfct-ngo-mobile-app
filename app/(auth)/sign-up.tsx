@@ -10,6 +10,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { router } from 'expo-router';
 import { useAppState } from '../../src/context/AppStateProvider';
 import { AccountDetails, Community, User } from '../../src/types';
+import {
+    INDIA_STATES_AND_DISTRICTS,
+    getDistrictsForState,
+    fetchPincodeDetails,
+} from '../../src/data/indiaLocations';
 import { getCommunities } from '../../src/services/communityService';
 import { getAccountDetails } from '../../src/services/adminService';
 import { createUser, updateUser } from '../../src/services/userService';
@@ -74,6 +79,14 @@ export default function SignUpScreen() {
     const [selectedCommunityId, setSelectedCommunityId] = useState('');
     const [showCommunityPicker, setShowCommunityPicker] = useState(false);
     const [showReligionPicker, setShowReligionPicker] = useState(false);
+    const [showStatePicker, setShowStatePicker] = useState(false);
+    const [stateSearch, setStateSearch] = useState('');
+    const [showDistrictPicker, setShowDistrictPicker] = useState(false);
+    const [districtSearch, setDistrictSearch] = useState('');
+    const [isCustomDistrict, setIsCustomDistrict] = useState(false);
+    const [showPostOfficePicker, setShowPostOfficePicker] = useState(false);
+    const [postOfficeOptions, setPostOfficeOptions] = useState<string[]>([]);
+    const [pincodeLoading, setPincodeLoading] = useState(false);
 
     // Media upload states
     const [avatarUri, setAvatarUri] = useState<string>('');
@@ -371,6 +384,36 @@ export default function SignUpScreen() {
         if (isNisab) {
             setHelpType('');
             setHelpDetails('');
+        }
+    };
+
+    const availableDistricts = useMemo(() => getDistrictsForState(state), [state]);
+
+    const handlePincodeChange = async (val: string) => {
+        const cleaned = val.replace(/\D/g, '').slice(0, 6);
+        setPincode(cleaned);
+        if (cleaned.length < 6) {
+            setPostOfficeOptions([]);
+            return;
+        }
+        setPincodeLoading(true);
+        const result = await fetchPincodeDetails(cleaned);
+        setPincodeLoading(false);
+        if (!result) return;
+
+        setPostOfficeOptions(result.postOffices);
+        if (!state.trim() && result.state) {
+            setState(result.state);
+        }
+        if (!district.trim() && result.district) {
+            setDistrict(result.district);
+            setIsCustomDistrict(false);
+        }
+        if (!block.trim() && result.block) {
+            setBlock(result.block);
+        }
+        if (!postOffice.trim() && result.postOffices.length === 1) {
+            setPostOffice(result.postOffices[0]);
         }
     };
 
@@ -1031,75 +1074,76 @@ export default function SignUpScreen() {
                             </Text>
                         </View>
 
-                        {/* House No */}
+                        {/* 1. State * (Dropdown) */}
                         <View className="gap-1.5">
                             <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {tr('मकान संख्या (H.No.)', 'مکان نمبر (H.No.)', 'House No. (H.No.)')}
+                                {tr('राज्य (State) *', 'ریاست (State) *', 'State *')}
                             </Text>
-                            <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
-                                <Home color={placeholderColor} size={18} />
-                                <TextInput
-                                    className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. 124/B या गली नं. 4', 'مثال: 124/B', 'e.g. 124/B or Flat 4')}
-                                    placeholderTextColor={placeholderColor}
-                                    value={houseNo}
-                                    onChangeText={setHouseNo}
-                                />
-                            </View>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setStateSearch('');
+                                    setShowStatePicker(true);
+                                }}
+                                className="flex-row items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-3.5 dark:border-slate-800 dark:bg-slate-800"
+                            >
+                                <View className="flex-1 flex-row items-center gap-2">
+                                    <MapPin color={placeholderColor} size={18} />
+                                    <Text
+                                        className={`flex-1 text-sm font-medium ${state ? (isDark ? 'text-slate-50' : 'text-slate-900') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}
+                                        numberOfLines={1}
+                                    >
+                                        {state || tr('राज्य चुनें', 'ریاست منتخب کریں', 'Select State')}
+                                    </Text>
+                                </View>
+                                <ChevronDown color={placeholderColor} size={18} />
+                            </TouchableOpacity>
                         </View>
 
-                        {/* Village / Town */}
+                        {/* 2. District * (Cascading Dropdown + Other fallback) */}
                         <View className="gap-1.5">
                             <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {tr('गाँव / कस्बा (Village / Town)', 'گاؤں / قصبہ (Village / Town)', 'Village / Town')}
+                                {tr('ज़िला (District) *', 'ضلع (District) *', 'District *')}
                             </Text>
-                            <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
-                                <Building2 color={placeholderColor} size={18} />
-                                <TextInput
-                                    className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. रामपुर', 'مثال: رام پور', 'e.g. Rampur')}
-                                    placeholderTextColor={placeholderColor}
-                                    value={villageTown}
-                                    onChangeText={setVillageTown}
-                                />
-                            </View>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    if (!state.trim()) {
+                                        showToast(tr('कृपया पहले राज्य चुनें', 'براہ کرم پہلے ریاست منتخب کریں', 'Please select State first'), 'error');
+                                        return;
+                                    }
+                                    setDistrictSearch('');
+                                    setShowDistrictPicker(true);
+                                }}
+                                className="flex-row items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-3.5 dark:border-slate-800 dark:bg-slate-800"
+                            >
+                                <View className="flex-1 flex-row items-center gap-2">
+                                    <MapPin color={placeholderColor} size={18} />
+                                    <Text
+                                        className={`flex-1 text-sm font-medium ${district ? (isDark ? 'text-slate-50' : 'text-slate-900') : (isDark ? 'text-slate-500' : 'text-slate-400')}`}
+                                        numberOfLines={1}
+                                    >
+                                        {isCustomDistrict
+                                            ? tr('अन्य (नीचे लिखें)', 'دیگر (نیچے لکھیں)', 'Other (Type below)')
+                                            : (district || tr('ज़िला चुनें', 'ضلع منتخب کریں', 'Select District'))}
+                                    </Text>
+                                </View>
+                                <ChevronDown color={placeholderColor} size={18} />
+                            </TouchableOpacity>
+
+                            {isCustomDistrict && (
+                                <View className="mt-1 flex-row items-center rounded-xl border border-emerald-500/60 bg-white px-3.5 dark:bg-slate-800">
+                                    <MapPin color={placeholderColor} size={18} />
+                                    <TextInput
+                                        className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
+                                        placeholder={tr('ज़िले का नाम लिखें', 'ضلع کا نام لکھیں', 'Enter District Name')}
+                                        placeholderTextColor={placeholderColor}
+                                        value={district}
+                                        onChangeText={setDistrict}
+                                    />
+                                </View>
+                            )}
                         </View>
 
-                        {/* Post Office */}
-                        <View className="gap-1.5">
-                            <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {tr('डाकघर (Post Office)', 'پوسٹ آفس (Post Office)', 'Post Office')}
-                            </Text>
-                            <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
-                                <Mail color={placeholderColor} size={18} />
-                                <TextInput
-                                    className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. मुख्य डाकघर', 'مثال: ڈاکخانہ', 'e.g. Head Post Office')}
-                                    placeholderTextColor={placeholderColor}
-                                    value={postOffice}
-                                    onChangeText={setPostOffice}
-                                />
-                            </View>
-                        </View>
-
-                        {/* Block */}
-                        <View className="gap-1.5">
-                            <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {tr('ब्लॉक / प्रखंड (Block)', 'بلاک (Block)', 'Block')}
-                            </Text>
-                            <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
-                                <Building color={placeholderColor} size={18} />
-                                <TextInput
-                                    className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. सदर', 'مثال: صدر', 'e.g. Sadar')}
-                                    placeholderTextColor={placeholderColor}
-                                    value={block}
-                                    onChangeText={setBlock}
-                                />
-                            </View>
-                        </View>
-
-                        {/* Tehsil */}
+                        {/* 3. Tehsil */}
                         <View className="gap-1.5">
                             <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 {tr('तहसील (Tehsil)', 'تحصیل (Tehsil)', 'Tehsil')}
@@ -1116,7 +1160,24 @@ export default function SignUpScreen() {
                             </View>
                         </View>
 
-                        {/* PIN Code */}
+                        {/* 4. Block */}
+                        <View className="gap-1.5">
+                            <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {tr('ब्लॉक / प्रखंड (Block)', 'بلاک (Block)', 'Block')}
+                            </Text>
+                            <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
+                                <Building color={placeholderColor} size={18} />
+                                <TextInput
+                                    className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
+                                    placeholder={tr('उदा. सदर', 'مثال: صدر', 'e.g. Sadar')}
+                                    placeholderTextColor={placeholderColor}
+                                    value={block}
+                                    onChangeText={setBlock}
+                                />
+                            </View>
+                        </View>
+
+                        {/* 5. PIN Code (Triggers Post Office dropdown) */}
                         <View className="gap-1.5">
                             <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                                 {tr('पिन कोड (PIN Code)', 'پن کوڈ (PIN Code)', 'PIN Code')}
@@ -1125,46 +1186,82 @@ export default function SignUpScreen() {
                                 <MapPin color={placeholderColor} size={18} />
                                 <TextInput
                                     className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. 243001', 'مثال: 243001', 'e.g. 243001')}
+                                    placeholder={tr('उदा. 243001 (पोस्ट ऑफिस ऑटो-लोड होगा)', 'مثال: 243001', 'e.g. 243001')}
                                     placeholderTextColor={placeholderColor}
                                     keyboardType="numeric"
                                     maxLength={6}
                                     value={pincode}
-                                    onChangeText={(val) => setPincode(val.replace(/\D/g, '').slice(0, 6))}
+                                    onChangeText={handlePincodeChange}
+                                />
+                                {pincodeLoading && <ActivityIndicator size="small" color="#059669" />}
+                            </View>
+                        </View>
+
+                        {/* 6. Post Office (Dropdown when PIN matches + Manual input) */}
+                        <View className="gap-1.5">
+                            <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {tr('डाकघर (Post Office)', 'پوسٹ آفس (Post Office)', 'Post Office')}
+                            </Text>
+                            {postOfficeOptions.length > 0 && (
+                                <TouchableOpacity
+                                    onPress={() => setShowPostOfficePicker(true)}
+                                    className="mb-1 flex-row items-center justify-between rounded-xl border border-emerald-500/50 bg-emerald-50/40 px-3.5 py-3 dark:bg-[#14281f]"
+                                >
+                                    <View className="flex-1 flex-row items-center gap-2">
+                                        <Mail color="#059669" size={16} />
+                                        <Text className="flex-1 text-xs font-bold text-emerald-700 dark:text-emerald-400" numberOfLines={1}>
+                                            {tr(
+                                                `${postOfficeOptions.length} डाकघर मिले — सूची से चुनें`,
+                                                `${postOfficeOptions.length} پوسٹ آفس ملے — منتخب کریں`,
+                                                `${postOfficeOptions.length} Post Offices found — Tap to select`
+                                            )}
+                                        </Text>
+                                    </View>
+                                    <ChevronDown color="#059669" size={16} />
+                                </TouchableOpacity>
+                            )}
+                            <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
+                                <Mail color={placeholderColor} size={18} />
+                                <TextInput
+                                    className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
+                                    placeholder={tr('उदा. मुख्य डाकघर', 'مثال: ڈاکخانہ', 'e.g. Head Post Office')}
+                                    placeholderTextColor={placeholderColor}
+                                    value={postOffice}
+                                    onChangeText={setPostOffice}
                                 />
                             </View>
                         </View>
 
-                        {/* District */}
+                        {/* 7. Village / Town */}
                         <View className="gap-1.5">
                             <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {tr('ज़िला (District) *', 'ضلع (District) *', 'District *')}
+                                {tr('गाँव / कस्बा (Village / Town)', 'گاؤں / قصبہ (Village / Town)', 'Village / Town')}
                             </Text>
                             <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
-                                <MapPin color={placeholderColor} size={18} />
+                                <Building2 color={placeholderColor} size={18} />
                                 <TextInput
                                     className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. बरेली', 'مثال: بریلی', 'e.g. Bareilly')}
+                                    placeholder={tr('उदा. रामपुर', 'مثال: رام پور', 'e.g. Rampur')}
                                     placeholderTextColor={placeholderColor}
-                                    value={district}
-                                    onChangeText={setDistrict}
+                                    value={villageTown}
+                                    onChangeText={setVillageTown}
                                 />
                             </View>
                         </View>
 
-                        {/* State */}
+                        {/* 8. House No */}
                         <View className="gap-1.5">
                             <Text className={`text-[11px] font-bold uppercase tracking-[0.6px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {tr('राज्य (State) *', 'ریاست (State) *', 'State *')}
+                                {tr('मकान संख्या (H.No.)', 'مکان نمبر (H.No.)', 'House No. (H.No.)')}
                             </Text>
                             <View className="flex-row items-center rounded-xl border border-slate-200 bg-white px-3.5 dark:border-slate-800 dark:bg-slate-800">
-                                <MapPin color={placeholderColor} size={18} />
+                                <Home color={placeholderColor} size={18} />
                                 <TextInput
                                     className={`flex-1 px-2 py-3 text-sm ${isDark ? 'text-slate-50' : 'text-slate-900'}`}
-                                    placeholder={tr('उदा. उत्तर प्रदेश', 'مثال: اتر پردیش', 'e.g. Uttar Pradesh')}
+                                    placeholder={tr('उदा. 124/B या गली नं. 4', 'مثال: 124/B', 'e.g. 124/B or Flat 4')}
                                     placeholderTextColor={placeholderColor}
-                                    value={state}
-                                    onChangeText={setState}
+                                    value={houseNo}
+                                    onChangeText={setHouseNo}
                                 />
                             </View>
                         </View>
@@ -2135,6 +2232,228 @@ export default function SignUpScreen() {
                     </Modal>
                 );
             })()}
+
+            {/* State Picker Modal */}
+            {showStatePicker && (
+                <Modal
+                    visible={showStatePicker}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setShowStatePicker(false)}
+                >
+                    <TouchableOpacity
+                        className="flex-1 justify-end bg-slate-900/[0.65]"
+                        activeOpacity={1}
+                        onPress={() => setShowStatePicker(false)}
+                    >
+                        <View
+                            className={`max-h-[78%] rounded-t-3xl p-5 ${isDark ? 'bg-slate-900' : 'bg-white'}`}
+                            onStartShouldSetResponder={() => true}
+                        >
+                            <View className={`flex-row items-center justify-between border-b pb-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                                <Text className={`text-base font-bold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
+                                    {tr('राज्य चुनें (Select State)', 'ریاست منتخب کریں', 'Select State')}
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={() => setShowStatePicker(false)}
+                                    className={`rounded-full p-2 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}
+                                >
+                                    <X color={dynamicSubText} size={18} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <TextInput
+                                className={`mt-3 rounded-xl border px-3.5 py-2.5 text-sm ${isDark ? 'border-slate-700 bg-slate-800 text-slate-50' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
+                                placeholder={tr('राज्य खोजें...', 'ریاست تلاش کریں...', 'Search state...')}
+                                placeholderTextColor={placeholderColor}
+                                value={stateSearch}
+                                onChangeText={setStateSearch}
+                            />
+
+                            <ScrollView className="mt-3" keyboardShouldPersistTaps="handled">
+                                {INDIA_STATES_AND_DISTRICTS.filter((s) => {
+                                    const q = stateSearch.trim().toLowerCase();
+                                    if (!q) return true;
+                                    return (
+                                        s.nameEn.toLowerCase().includes(q) ||
+                                        s.nameHi.toLowerCase().includes(q) ||
+                                        s.nameUr.toLowerCase().includes(q)
+                                    );
+                                }).map((s) => {
+                                    const isSelected = state.trim().toLowerCase() === s.nameEn.toLowerCase();
+                                    const label = isHindi ? `${s.nameHi} (${s.nameEn})` : isUrdu ? `${s.nameUr} (${s.nameEn})` : s.nameEn;
+                                    return (
+                                        <TouchableOpacity
+                                            key={s.nameEn}
+                                            onPress={() => {
+                                                if (state !== s.nameEn) {
+                                                    setState(s.nameEn);
+                                                    setDistrict('');
+                                                    setIsCustomDistrict(false);
+                                                }
+                                                setShowStatePicker(false);
+                                            }}
+                                            className={`mb-2 flex-row items-center justify-between rounded-2xl border p-3.5 ${isSelected ? 'border-emerald-600 bg-emerald-50 dark:bg-[#14281f]' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-800'}`}
+                                        >
+                                            <Text className={`flex-1 text-sm font-semibold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
+                                                {label}
+                                            </Text>
+                                            {isSelected && <Check color="#059669" size={18} />}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+                        </View>
+                    </TouchableOpacity>
+                </Modal>
+            )}
+
+            {/* District Picker Modal */}
+            {showDistrictPicker && (
+                <Modal
+                    visible={showDistrictPicker}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setShowDistrictPicker(false)}
+                >
+                    <TouchableOpacity
+                        className="flex-1 justify-end bg-slate-900/[0.65]"
+                        activeOpacity={1}
+                        onPress={() => setShowDistrictPicker(false)}
+                    >
+                        <View
+                            className={`max-h-[78%] rounded-t-3xl p-5 ${isDark ? 'bg-slate-900' : 'bg-white'}`}
+                            onStartShouldSetResponder={() => true}
+                        >
+                            <View className={`flex-row items-center justify-between border-b pb-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                                <Text className={`text-base font-bold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
+                                    {tr('ज़िला चुनें (Select District)', 'ضلع منتخب کریں', 'Select District')}
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={() => setShowDistrictPicker(false)}
+                                    className={`rounded-full p-2 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}
+                                >
+                                    <X color={dynamicSubText} size={18} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <TextInput
+                                className={`mt-3 rounded-xl border px-3.5 py-2.5 text-sm ${isDark ? 'border-slate-700 bg-slate-800 text-slate-50' : 'border-slate-200 bg-slate-50 text-slate-900'}`}
+                                placeholder={tr('ज़िला खोजें...', 'ضلع تلاش کریں...', 'Search district...')}
+                                placeholderTextColor={placeholderColor}
+                                value={districtSearch}
+                                onChangeText={setDistrictSearch}
+                            />
+
+                            <ScrollView className="mt-3" keyboardShouldPersistTaps="handled">
+                                {availableDistricts
+                                    .filter((d) => {
+                                        const q = districtSearch.trim().toLowerCase();
+                                        if (!q) return true;
+                                        return (
+                                            d.nameEn.toLowerCase().includes(q) ||
+                                            d.nameHi.toLowerCase().includes(q) ||
+                                            d.nameUr.toLowerCase().includes(q)
+                                        );
+                                    })
+                                    .map((d) => {
+                                        const isSelected = !isCustomDistrict && district.trim().toLowerCase() === d.nameEn.toLowerCase();
+                                        const label =
+                                            isHindi && d.nameHi !== d.nameEn
+                                                ? `${d.nameHi} (${d.nameEn})`
+                                                : isUrdu && d.nameUr !== d.nameEn
+                                                    ? `${d.nameUr} (${d.nameEn})`
+                                                    : d.nameEn;
+                                        return (
+                                            <TouchableOpacity
+                                                key={d.id}
+                                                onPress={() => {
+                                                    setIsCustomDistrict(false);
+                                                    setDistrict(d.nameEn);
+                                                    setShowDistrictPicker(false);
+                                                }}
+                                                className={`mb-2 flex-row items-center justify-between rounded-2xl border p-3.5 ${isSelected ? 'border-emerald-600 bg-emerald-50 dark:bg-[#14281f]' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-800'}`}
+                                            >
+                                                <Text className={`flex-1 text-sm font-semibold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
+                                                    {label}
+                                                </Text>
+                                                {isSelected && <Check color="#059669" size={18} />}
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        setIsCustomDistrict(true);
+                                        setDistrict('');
+                                        setShowDistrictPicker(false);
+                                    }}
+                                    className={`mb-2 flex-row items-center justify-between rounded-2xl border p-3.5 ${isCustomDistrict ? 'border-emerald-600 bg-emerald-50 dark:bg-[#14281f]' : 'border-dashed border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60'}`}
+                                >
+                                    <Text className={`flex-1 text-sm font-semibold ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
+                                        {tr('अन्य (स्वयं लिखें)', 'دیگر (خود لکھیں)', 'Other (Type manually)')}
+                                    </Text>
+                                    {isCustomDistrict && <Check color="#059669" size={18} />}
+                                </TouchableOpacity>
+                            </ScrollView>
+                        </View>
+                    </TouchableOpacity>
+                </Modal>
+            )}
+
+            {/* Post Office Picker Modal */}
+            {showPostOfficePicker && (
+                <Modal
+                    visible={showPostOfficePicker}
+                    transparent
+                    animationType="fade"
+                    onRequestClose={() => setShowPostOfficePicker(false)}
+                >
+                    <TouchableOpacity
+                        className="flex-1 justify-end bg-slate-900/[0.65]"
+                        activeOpacity={1}
+                        onPress={() => setShowPostOfficePicker(false)}
+                    >
+                        <View
+                            className={`max-h-[70%] rounded-t-3xl p-5 ${isDark ? 'bg-slate-900' : 'bg-white'}`}
+                            onStartShouldSetResponder={() => true}
+                        >
+                            <View className={`flex-row items-center justify-between border-b pb-3 ${isDark ? 'border-slate-800' : 'border-slate-200'}`}>
+                                <Text className={`text-base font-bold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
+                                    {tr('डाकघर चुनें (Select Post Office)', 'پوسٹ آفس منتخب کریں', 'Select Post Office')}
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={() => setShowPostOfficePicker(false)}
+                                    className={`rounded-full p-2 ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}
+                                >
+                                    <X color={dynamicSubText} size={18} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <ScrollView className="mt-3">
+                                {postOfficeOptions.map((po) => {
+                                    const isSelected = postOffice === po;
+                                    return (
+                                        <TouchableOpacity
+                                            key={po}
+                                            onPress={() => {
+                                                setPostOffice(po);
+                                                setShowPostOfficePicker(false);
+                                            }}
+                                            className={`mb-2 flex-row items-center justify-between rounded-2xl border p-3.5 ${isSelected ? 'border-emerald-600 bg-emerald-50 dark:bg-[#14281f]' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-800'}`}
+                                        >
+                                            <Text className={`flex-1 text-sm font-semibold ${isDark ? 'text-slate-50' : 'text-slate-900'}`}>
+                                                {po}
+                                            </Text>
+                                            {isSelected && <Check color="#059669" size={18} />}
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </ScrollView>
+                        </View>
+                    </TouchableOpacity>
+                </Modal>
+            )}
         </KeyboardAvoidingView>
     );
 }
