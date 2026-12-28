@@ -33,6 +33,7 @@ import { getAllAnnouncements, Announcement } from '../../src/services/announceme
 import { submitContactMessage } from '../../src/services/contactService';
 import { getVideoUploads, filterHomeVideos } from '../../src/services/videoService';
 import { HomeVideosSection } from '../../src/components/HomeVideosSection';
+import { MonthlyPaymentReminder } from '../../src/components/MonthlyPaymentReminder';
 import AdMobBanner from '../../src/components/AdMobBanner';
 import {
   Campaign,
@@ -825,6 +826,12 @@ export default function HomeScreen() {
             </View>
           </View>
         </ImageBackground>
+
+        {isAuthenticated && activeUser ? (
+          <View style={{ paddingHorizontal: 14, paddingTop: 12 }}>
+            <MonthlyPaymentReminder user={activeUser} showPopupOnMount={false} />
+          </View>
+        ) : null}
 
         {/* 6. White Frosted Card Container for 8 Action Tiles (Starts BELOW the mosque image) */}
         <View

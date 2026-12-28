@@ -52,6 +52,8 @@ import {
   Phone,
   MapPin,
   CreditCard,
+  Camera,
+  Image as ImageIcon,
 } from 'lucide-react-native';
 import {
   startMobileRazorpayPayment,
@@ -337,22 +339,40 @@ export default function DonationScreen() {
     }
   };
 
-  const handlePickImage = async () => {
+  const [showImagePickerModal, setShowImagePickerModal] = useState(false);
+
+  const handlePickImage = () => {
+    setShowImagePickerModal(true);
+  };
+
+  const handlePickDonationMedia = async (source: 'camera' | 'gallery') => {
+    setShowImagePickerModal(false);
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permission.status !== 'granted') {
         Alert.alert(
           tr('अनुमति आवश्यक', 'اجازت درکار ہے', 'Permission Required'),
-          tr('स्क्रीनशॉट चुनने के लिए गैलरी अनुमति आवश्यक है।', 'رسید منتخب کرنے کے لیے گیلری کی اجازت درکار ہے۔', 'Gallery permission is required to choose screenshot.')
+          source === 'camera'
+            ? tr('फोटो लेने के लिए कैमरे की अनुमति आवश्यक है।', 'تصویر لینے کے لیے کیمرے کی اجازت درکار ہے۔', 'Camera permission is required to take a photo.')
+            : tr('स्क्रीनशॉट चुनने के लिए गैलरी अनुमति आवश्यक है।', 'رسید منتخب کرنے کے لیے گیلری کی اجازت درکار ہے۔', 'Gallery permission is required to choose screenshot.')
         );
         return;
       }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const options: ImagePicker.ImagePickerOptions = {
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsEditing: source === 'gallery',
         quality: 0.8,
-      });
+      };
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options);
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         setScreenshotUri(result.assets[0].uri);
@@ -2060,6 +2080,61 @@ export default function DonationScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {showImagePickerModal && (
+        <Modal visible={showImagePickerModal} transparent animationType="fade" onRequestClose={() => setShowImagePickerModal(false)}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setShowImagePickerModal(false)}
+            className="flex-1 justify-end bg-slate-900/65"
+          >
+            <View className="rounded-t-3xl bg-white dark:bg-slate-900 p-5 border-t border-slate-200 dark:border-slate-800">
+              <View className="flex-row items-center justify-between mb-4">
+                <Text className="text-base font-extrabold text-slate-900 dark:text-slate-50">
+                  {tr('भुगतान स्क्रीनशॉट अपलोड करें', 'ادائیگی کی رسید اپلوڈ کریں', 'Upload Payment Screenshot')}
+                </Text>
+                <TouchableOpacity onPress={() => setShowImagePickerModal(false)} className="h-8 w-8 rounded-full items-center justify-center bg-slate-100 dark:bg-slate-800">
+                  <X color="#64748b" size={18} />
+                </TouchableOpacity>
+              </View>
+              <View className="flex-row gap-3 mb-4">
+                <TouchableOpacity
+                  onPress={() => handlePickDonationMedia('camera')}
+                  activeOpacity={0.7}
+                  className="flex-1 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-4"
+                >
+                  <View className="mb-2 h-12 w-12 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-950">
+                    <Camera color="#059669" size={24} />
+                  </View>
+                  <Text className="text-[13px] font-bold text-slate-900 dark:text-slate-50">
+                    {tr('कैमरा का उपयोग करें', 'کیمرا استعمال کریں', 'Use Camera')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handlePickDonationMedia('gallery')}
+                  activeOpacity={0.7}
+                  className="flex-1 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-4"
+                >
+                  <View className="mb-2 h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950">
+                    <ImageIcon color="#2563eb" size={24} />
+                  </View>
+                  <Text className="text-[13px] font-bold text-slate-900 dark:text-slate-50">
+                    {tr('गैलरी से चुनें', 'گیلری سے منتخب کریں', 'Choose from Gallery')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowImagePickerModal(false)}
+                className="items-center justify-center rounded-[14px] py-3.5 bg-slate-100 dark:bg-slate-800"
+              >
+                <Text className="text-sm font-bold text-slate-500 dark:text-slate-400">
+                  {tr('रद्द करें', 'منسوخ کریں', 'Cancel')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      )}
     </View>
   );
 }

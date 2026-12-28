@@ -15,7 +15,7 @@ import { Community, User, UserRole } from '../../../src/types';
 import {
   Building2, Users, TrendingUp, PlusCircle, Trash2, CheckCircle2,
   ShieldCheck, Calendar, Edit3, ArrowLeft, Upload, RefreshCw, X,
-  AlertCircle, Sparkles, Check, ChevronDown, ChevronUp, UserCheck, Camera,
+  AlertCircle, Sparkles, Check, ChevronDown, ChevronUp, UserCheck, Camera, Image as ImageIcon,
   MapPin, Flame, FileText, Search, Filter, ShieldAlert, Award, Lock
 } from 'lucide-react-native';
 import { CommunityCardSkeleton } from '../../../src/components/SkeletonLoader';
@@ -358,6 +358,7 @@ export default function CommunitiesAdminScreen() {
   const [selectedDistrictFilter, setSelectedDistrictFilter] = useState('');
   const [showDistrictFilterModal, setShowDistrictFilterModal] = useState(false);
   const [showDistrictFormModal, setShowDistrictFormModal] = useState(false);
+  const [pickerTarget, setPickerTarget] = useState<'avatar' | 'cover' | null>(null);
 
   // Pagination state
   const PAGE_SIZE = 10;
@@ -633,92 +634,69 @@ export default function CommunitiesAdminScreen() {
     setActiveSubTab('create');
   };
 
-  // Pick Avatar / Logo from Phone Gallery
-  const handlePickAvatarImage = async () => {
-    try {
-      const ImagePicker = await import('expo-image-picker');
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        showToast(
-          tr(
-            'कृपया अवतार लोगो चुनने के लिए गैलरी एक्सेस की अनुमति दें।',
-            'براہ کرم اوتار لوگو منتخب کرنے کے لیے گیلری تک رسائی کی اجازت دیں۔',
-            'Please allow gallery access to select avatar logo.'
-          ),
-          'error'
-        );
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        setFormData(prev => ({
-          ...prev,
-          avatar: asset.uri,
-          avatarFileName: asset.fileName || `avatar_${Date.now()}.jpg`
-        }));
-        showToast(
-          tr('अवतार / लोगो चुना गया', 'اوتار / لوگو منتخب کیا گیا', 'Avatar / logo selected from device'),
-          'info'
-        );
-      }
-    } catch (err) {
-      console.warn('Avatar picker fallback:', err);
-      const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(formData.name || 'C')}&background=059669&color=fff`;
-      setFormData(prev => ({
-        ...prev,
-        avatar: defaultAvatar,
-        avatarFileName: 'avatar_default.jpg'
-      }));
-      showToast(tr('अवतार संलग्न किया गया', 'اوتار منسلک کیا گیا', 'Avatar attached'), 'info');
-    }
+  const handlePickAvatarImage = () => {
+    setPickerTarget('avatar');
   };
 
-  // Pick Cover Photo from Phone Gallery
-  const handlePickCoverImage = async () => {
+  const handlePickCoverImage = () => {
+    setPickerTarget('cover');
+  };
+
+  const handlePickCommunityMedia = async (source: 'camera' | 'gallery') => {
+    const target = pickerTarget;
+    setPickerTarget(null);
+    if (!target) return;
+
     try {
       const ImagePicker = await import('expo-image-picker');
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permission.status !== 'granted') {
         showToast(
-          tr(
-            'कृपया कवर फोटो चुनने के लिए गैलरी एक्सेस की अनुमति दें।',
-            'براہ کرم کور تصویر منتخب کرنے کے لیے گیلری تک رسائی کی اجازت دیں۔',
-            'Please allow gallery access to select cover photo.'
-          ),
+          source === 'camera'
+            ? tr('कृपया फोटो लेने के लिए कैमरे की अनुमति दें।', 'براہ کرم تصویر لینے کے لیے کیمرے کی اجازت دیں۔', 'Please allow camera access to take a photo.')
+            : tr('कृपया फोटो चुनने के लिए गैलरी एक्सेस की अनुमति दें।', 'براہ کرم تصویر منتخب کرنے کے لیے گیلری تک رسائی کی اجازت دیں۔', 'Please allow gallery access to select a photo.'),
           'error'
         );
         return;
       }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const options: any = {
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsEditing: target === 'avatar' || source === 'gallery',
+        aspect: target === 'avatar' ? [1, 1] : undefined,
         quality: 0.8,
-      });
+      };
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options);
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
-        setFormData(prev => ({
-          ...prev,
-          coverImage: asset.uri,
-          coverImageFileName: asset.fileName || `cover_${Date.now()}.jpg`
-        }));
-        showToast(
-          tr('कवर फोटो डिवाइस से चुनी गई', 'کور تصویر منتخب کی گئی', 'Cover photo selected from device'),
-          'info'
-        );
+        if (target === 'avatar') {
+          setFormData(prev => ({
+            ...prev,
+            avatar: asset.uri,
+            avatarFileName: asset.fileName || `avatar_${Date.now()}.jpg`
+          }));
+          showToast(tr('अवतार / लोगो चुना गया', 'اوتار / لوگو منتخب کیا گیا', 'Avatar / logo selected'), 'info');
+        } else {
+          setFormData(prev => ({
+            ...prev,
+            coverImage: asset.uri,
+            coverImageFileName: asset.fileName || `cover_${Date.now()}.jpg`
+          }));
+          showToast(tr('कवर फोटो चुनी गई', 'کور تصویر منتخب کی گئی', 'Cover photo selected'), 'info');
+        }
       }
     } catch (err) {
       console.warn('Image picker error:', err);
-      showToast(tr('फोटो चयन रद्द या विफल हुआ', 'تصویر کا انتخاب منسوخ या ناکام ہوا', 'Image selection cancelled or failed'), 'error');
+      showToast(tr('फोटो चयन रद्द या विफल हुआ', 'تصویر کا انتخاب منسوخ یا ناکام ہوا', 'Image selection cancelled or failed'), 'error');
     }
   };
 
@@ -1756,6 +1734,64 @@ export default function CommunitiesAdminScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Camera / Gallery Picker Modal */}
+      {pickerTarget !== null && (
+        <Modal visible={pickerTarget !== null} transparent animationType="fade" onRequestClose={() => setPickerTarget(null)}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setPickerTarget(null)}
+            className="flex-1 justify-end bg-slate-900/65"
+          >
+            <View className="rounded-t-3xl bg-white dark:bg-slate-900 p-5 border-t border-slate-200 dark:border-slate-800">
+              <View className="flex-row items-center justify-between mb-4">
+                <Text className="text-base font-extrabold text-slate-900 dark:text-slate-50">
+                  {pickerTarget === 'avatar'
+                    ? tr('अवतार / लोगो अपलोड करें', 'اوتار / لوگو اپلوڈ کریں', 'Upload Avatar / Logo')
+                    : tr('कवर फोटो अपलोड करें', 'کور تصویر اپلوڈ کریں', 'Upload Cover Photo')}
+                </Text>
+                <TouchableOpacity onPress={() => setPickerTarget(null)} className="h-8 w-8 rounded-full items-center justify-center bg-slate-100 dark:bg-slate-800">
+                  <X color="#64748b" size={18} />
+                </TouchableOpacity>
+              </View>
+              <View className="flex-row gap-3 mb-4">
+                <TouchableOpacity
+                  onPress={() => handlePickCommunityMedia('camera')}
+                  activeOpacity={0.7}
+                  className="flex-1 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-4"
+                >
+                  <View className="mb-2 h-12 w-12 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-950">
+                    <Camera color="#059669" size={24} />
+                  </View>
+                  <Text className="text-[13px] font-bold text-slate-900 dark:text-slate-50">
+                    {tr('कैमरा का उपयोग करें', 'کیمرا استعمال کریں', 'Use Camera')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handlePickCommunityMedia('gallery')}
+                  activeOpacity={0.7}
+                  className="flex-1 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-4"
+                >
+                  <View className="mb-2 h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950">
+                    <ImageIcon color="#2563eb" size={24} />
+                  </View>
+                  <Text className="text-[13px] font-bold text-slate-900 dark:text-slate-50">
+                    {tr('गैलरी से चुनें', 'گیلری سے منتخب کریں', 'Choose from Gallery')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                onPress={() => setPickerTarget(null)}
+                className="items-center justify-center rounded-[14px] py-3.5 bg-slate-100 dark:bg-slate-800"
+              >
+                <Text className="text-sm font-bold text-slate-500 dark:text-slate-400">
+                  {tr('रद्द करें', 'منسوخ کریں', 'Cancel')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      )}
     </View>
   );
 }

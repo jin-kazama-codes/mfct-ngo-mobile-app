@@ -26,7 +26,7 @@ import {
   Users as UsersIcon, ShieldCheck, PlusCircle, Trash2, CheckCircle2,
   Eye, EyeOff, Edit3, Search, Upload, X, MapPin, Mail,
   Phone, Building2, Building, CreditCard, Lock, RefreshCw, AlertCircle,
-  Sparkles, ArrowLeft, Camera, FileText, Award, UserCheck, CalendarCheck2, Heart
+  Sparkles, ArrowLeft, Camera, Image as ImageIcon, FileText, Award, UserCheck, CalendarCheck2, Heart
 } from 'lucide-react-native';
 import { useColorScheme } from 'nativewind';
 import { useTranslation } from 'react-i18next';
@@ -417,21 +417,46 @@ export default function ManageUsersScreen() {
     return filteredUsers.slice(startIndex, startIndex + PAGE_SIZE);
   }, [filteredUsers, startIndex]);
 
-  // Pick Image from Mobile
-  const handlePickImage = async (field: 'avatar' | 'document' | 'screenshot') => {
+  const [pickerTarget, setPickerTarget] = useState<'avatar' | 'document' | 'screenshot' | null>(null);
+
+  // Pick Image from Mobile (Camera or Gallery)
+  const handlePickImage = (field: 'avatar' | 'document' | 'screenshot') => {
+    setPickerTarget(field);
+  };
+
+  const handlePickUserMedia = async (source: 'camera' | 'gallery') => {
+    const field = pickerTarget;
+    setPickerTarget(null);
+    if (!field) return;
+
     try {
       const ImagePicker = await import('expo-image-picker');
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        showToast('Please allow gallery access to select photo.', 'error');
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permission.status !== 'granted') {
+        showToast(
+          source === 'camera'
+            ? 'Please allow camera access to take photo.'
+            : 'Please allow gallery access to select photo.',
+          'error'
+        );
         return;
       }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const options: any = {
         mediaTypes: ['images'],
-        allowsEditing: true,
+        allowsEditing: field === 'avatar' || source === 'gallery',
+        aspect: field === 'avatar' ? [1, 1] : undefined,
         quality: 0.8,
-      });
+      };
+
+      const result =
+        source === 'camera'
+          ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync(options);
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const uri = result.assets[0].uri;
@@ -442,7 +467,7 @@ export default function ManageUsersScreen() {
       }
     } catch (err) {
       console.warn('Image picker error:', err);
-      showToast('Image selected (fallback)', 'info');
+      showToast('Image selection cancelled or failed', 'error');
     }
   };
 
@@ -1796,6 +1821,60 @@ export default function ManageUsersScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Camera / Gallery Picker Modal */}
+      {pickerTarget !== null && (
+        <Modal visible={pickerTarget !== null} transparent animationType="fade" onRequestClose={() => setPickerTarget(null)}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setPickerTarget(null)}
+            className="flex-1 justify-end bg-slate-900/65"
+          >
+            <View className="rounded-t-3xl bg-white dark:bg-slate-900 p-5 border-t border-slate-200 dark:border-slate-800">
+              <View className="flex-row items-center justify-between mb-4">
+                <Text className="text-base font-extrabold text-slate-900 dark:text-slate-50">
+                  {pickerTarget === 'avatar'
+                    ? 'Upload Profile Photo'
+                    : pickerTarget === 'document'
+                      ? 'Upload Document'
+                      : 'Upload Payment Screenshot'}
+                </Text>
+                <TouchableOpacity onPress={() => setPickerTarget(null)} className="h-8 w-8 rounded-full items-center justify-center bg-slate-100 dark:bg-slate-800">
+                  <X color="#64748b" size={18} />
+                </TouchableOpacity>
+              </View>
+              <View className="flex-row gap-3 mb-4">
+                <TouchableOpacity
+                  onPress={() => handlePickUserMedia('camera')}
+                  activeOpacity={0.7}
+                  className="flex-1 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-4"
+                >
+                  <View className="mb-2 h-12 w-12 items-center justify-center rounded-full bg-emerald-50 dark:bg-emerald-950">
+                    <Camera color="#059669" size={24} />
+                  </View>
+                  <Text className="text-[13px] font-bold text-slate-900 dark:text-slate-50">Use Camera</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => handlePickUserMedia('gallery')}
+                  activeOpacity={0.7}
+                  className="flex-1 items-center justify-center rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-800 p-4"
+                >
+                  <View className="mb-2 h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-950">
+                    <ImageIcon color="#2563eb" size={24} />
+                  </View>
+                  <Text className="text-[13px] font-bold text-slate-900 dark:text-slate-50">Choose from Gallery</Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                onPress={() => setPickerTarget(null)}
+                className="items-center justify-center rounded-[14px] py-3.5 bg-slate-100 dark:bg-slate-800"
+              >
+                <Text className="text-sm font-bold text-slate-500 dark:text-slate-400">Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      )}
     </View>
   );
 }

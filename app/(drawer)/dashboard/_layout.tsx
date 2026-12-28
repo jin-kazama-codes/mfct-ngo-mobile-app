@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import { Drawer, DrawerContentScrollView, DrawerItem } from 'expo-router/drawer';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { emitDonationsUpdated, emitUserUpdated, useAppState } from '../../../src/context/AppStateProvider';
-import { MonthlyPaymentStatusCard } from '../../../src/components/MonthlyPaymentStatusCard';
 import { isMonthlyOptedIn } from '../../../src/lib/monthlyPaymentUtils';
 import { updateUser } from '../../../src/services/userService';
 import {
@@ -428,30 +427,6 @@ function CustomDrawerContent(props: any) {
               );
             })}
         </View>
-
-        {/* Monthly Payment & Female Family Members Status Card */}
-        {activeUser && (
-          <View style={{ paddingHorizontal: 14, paddingTop: 10, paddingBottom: 14 }}>
-            <MonthlyPaymentStatusCard
-              user={activeUser}
-              variant="compact"
-              onPayPress={(dueIds) => {
-                props.navigation?.closeDrawer?.();
-                router.push({
-                  pathname: '/(stacks)/donation',
-                  params: {
-                    initialMode: 'monthly_fee',
-                    preselectedIds: dueIds.join(','),
-                  },
-                });
-              }}
-              onViewDetailsPress={() => {
-                props.navigation?.closeDrawer?.();
-                router.push('/(drawer)/dashboard/female-members');
-              }}
-            />
-          </View>
-        )}
       </DrawerContentScrollView>
     </SafeAreaView>
   );
