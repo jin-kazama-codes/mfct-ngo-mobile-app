@@ -2,7 +2,7 @@
   "expo": {
     "name": "MFCT Trust",
     "slug": "mfct-ngo",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "icon": "./assets/images/ngo-logo.png",
     "scheme": "mfcttrust",
@@ -17,8 +17,11 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mfct.trust",
-      "versionCode": 5,
-      "largeHeap": true
+      "versionCode": 6,
+      "largeHeap": true,
+      "permissions": [
+        "com.google.android.gms.permission.AD_ID"
+      ]
     },
     "web": {
       "bundler": "metro",
