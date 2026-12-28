@@ -11,7 +11,7 @@ interface AdMobBannerProps {
 }
 
 const DEFAULT_PROD_BANNER_ID =
-  process.env.EXPO_PUBLIC_ADMOB_BANNER_ID || 'ca-app-pub-9950098479644890/8641850181';
+  process.env.EXPO_PUBLIC_ADMOB_BANNER_ID || 'ca-app-pub-9950098479644890/6703735911';
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 5000;
 
