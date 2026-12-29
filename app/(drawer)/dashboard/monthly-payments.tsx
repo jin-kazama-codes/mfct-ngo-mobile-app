@@ -32,14 +32,14 @@ import {
   MonthlyPaymentRecord,
 } from '../../../src/services/monthlyPaymentService';
 import { getAccountDetails } from '../../../src/services/adminService';
-import { getFemaleFamilyMembers } from '../../../src/services/memberService';
+import { getFemaleFamilyMembers, getMemberBankDetails, getMemberNominees } from '../../../src/services/memberService';
 import { getUsers } from '../../../src/services/userService';
 import { uploadImageToSupabase } from '../../../src/services/storageService';
 import {
   startMobileRazorpayPayment,
   RazorpayCancelledError,
 } from '../../../src/services/razorpayService';
-import { AccountDetails, Donation, FemaleFamilyMember, Language, User } from '../../../src/types';
+import { AccountDetails, Donation, FemaleFamilyMember, Language, MemberBankDetails, MemberNominee, User } from '../../../src/types';
 import { MyDonationsListSkeleton } from '../../../src/components/SkeletonLoader';
 import {
   Calendar,
@@ -60,6 +60,12 @@ import {
   Camera,
   Image as ImageIcon,
   Upload,
+  Eye,
+  Phone,
+  Mail,
+  MapPin,
+  ShieldCheck,
+  IndianRupee,
 } from 'lucide-react-native';
 import { getLanguageCode } from '../../../src/lib/translateEntity';
 import { downloadDonationPaymentSlipPdf } from '../../../src/services/receiptPdfService';
@@ -110,6 +116,23 @@ export default function MonthlyPaymentsScreen() {
   const [showScreenshotPicker, setShowScreenshotPicker] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [submittingPay, setSubmittingPay] = useState(false);
+
+  // Admin View Details Modal state
+  interface MemberDetailsTarget {
+    memberType: 'primary' | 'secondary';
+    userId?: string;
+    femaleMemberId?: string;
+    fallbackName: string;
+    user?: User | null;
+    femaleMember?: FemaleFamilyMember | null;
+    primaryUser?: User | null;
+  }
+  const [detailsTarget, setDetailsTarget] = useState<MemberDetailsTarget | null>(null);
+  const [detailsExtraRecords, setDetailsExtraRecords] = useState<MonthlyPaymentRecord[]>([]);
+  const [detailsNominees, setDetailsNominees] = useState<MemberNominee[]>([]);
+  const [detailsBankAccounts, setDetailsBankAccounts] = useState<MemberBankDetails[]>([]);
+  const [loadingDetailsRecords, setLoadingDetailsRecords] = useState(false);
+  const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -437,6 +460,8 @@ export default function MonthlyPaymentsScreen() {
 
     const list: {
       id: string;
+      rawId: string;
+      primaryUserId?: string;
       name: string;
       memberType: 'primary' | 'secondary';
       subtitle: string;
@@ -450,6 +475,7 @@ export default function MonthlyPaymentsScreen() {
         if (!paidPrimaryIds.has(u.id)) {
           list.push({
             id: `u_${u.id}`,
+            rawId: u.id,
             name: u.name || 'Member',
             memberType: 'primary',
             subtitle: u.district || u.city || tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary Member'),
@@ -466,6 +492,8 @@ export default function MonthlyPaymentsScreen() {
         if (!paidFemaleIds.has(f.id)) {
           list.push({
             id: `f_${f.id}`,
+            rawId: f.id,
+            primaryUserId: f.user_id,
             name: f.name || 'Female Member',
             memberType: 'secondary',
             subtitle: f.relation || tr('महिला सदस्य', 'خاتون رکن', 'Female Member'),
@@ -490,6 +518,104 @@ export default function MonthlyPaymentsScreen() {
   const startIndex = (validPage - 1) * PAGE_SIZE;
   const paginatedRecords = activeRecordsSource.slice(startIndex, startIndex + PAGE_SIZE);
   const paginatedUnpaid = unpaidMembers.slice(startIndex, startIndex + PAGE_SIZE);
+
+  const openMemberDetails = useCallback(
+    async (opts: {
+      memberType: 'primary' | 'secondary';
+      userId?: string;
+      femaleMemberId?: string;
+      fallbackName: string;
+    }) => {
+      const cleanUserId = opts.userId && opts.userId !== 'anonymous' ? opts.userId : undefined;
+      const cleanFemaleId = opts.femaleMemberId || undefined;
+
+      const femaleMember =
+        opts.memberType === 'secondary' && cleanFemaleId
+          ? allFemaleMembers.find((f) => f.id === cleanFemaleId) || null
+          : null;
+
+      const resolvedPrimaryId = cleanUserId || femaleMember?.user_id;
+      const primaryUser = resolvedPrimaryId
+        ? allUsers.find((u) => u.id === resolvedPrimaryId) || null
+        : null;
+
+      setDetailsExtraRecords([]);
+      setDetailsNominees([]);
+      setDetailsBankAccounts([]);
+      setDetailsTarget({
+        memberType: opts.memberType,
+        userId: resolvedPrimaryId,
+        femaleMemberId: cleanFemaleId,
+        fallbackName: opts.fallbackName,
+        user: opts.memberType === 'primary' ? primaryUser : null,
+        femaleMember,
+        primaryUser,
+      });
+
+      if (resolvedPrimaryId) {
+        try {
+          setLoadingDetailsRecords(true);
+          const [fetched, nominees, bankAccounts] = await Promise.all([
+            getMonthlyPayments({ userId: resolvedPrimaryId }).catch(() => []),
+            getMemberNominees(resolvedPrimaryId).catch(() => []),
+            getMemberBankDetails(resolvedPrimaryId).catch(() => []),
+          ]);
+          setDetailsExtraRecords(fetched || []);
+          setDetailsNominees(nominees || []);
+          setDetailsBankAccounts(bankAccounts || []);
+        } catch {
+          // Ignore; falls back to already-loaded records
+        } finally {
+          setLoadingDetailsRecords(false);
+        }
+      }
+    },
+    [allUsers, allFemaleMembers]
+  );
+
+  const detailsPayments = useMemo(() => {
+    if (!detailsTarget) return [];
+    const byId = new Map<string, MonthlyPaymentRecord>();
+    for (const r of records) byId.set(r.id, r);
+    for (const r of detailsExtraRecords) byId.set(r.id, r);
+    const merged = Array.from(byId.values());
+
+    const filtered = merged.filter((r) => {
+      if (detailsTarget.memberType === 'secondary') {
+        const fid = r.femaleMemberId || r.female_member_id;
+        if (detailsTarget.femaleMemberId && fid) {
+          return fid === detailsTarget.femaleMemberId;
+        }
+        return (
+          r.memberType === 'secondary' &&
+          (r.femaleMemberName || '').trim().toLowerCase() ===
+            detailsTarget.fallbackName.trim().toLowerCase()
+        );
+      }
+
+      const uid = r.userId || r.donorId;
+      if (detailsTarget.userId && uid && uid !== 'anonymous') {
+        return uid === detailsTarget.userId;
+      }
+      return (
+        (r.donorName || '').trim().toLowerCase() ===
+        detailsTarget.fallbackName.trim().toLowerCase()
+      );
+    });
+
+    return filtered.sort((a, b) => {
+      const ta = new Date(a.created_at || a.date || 0).getTime() || 0;
+      const tb = new Date(b.created_at || b.date || 0).getTime() || 0;
+      return tb - ta;
+    });
+  }, [detailsTarget, records, detailsExtraRecords]);
+
+  const detailsLinkedFemales = useMemo(() => {
+    if (!detailsTarget || detailsTarget.memberType !== 'primary' || !detailsTarget.userId) {
+      return [];
+    }
+    return allFemaleMembers.filter((f) => f.user_id === detailsTarget.userId);
+  }, [detailsTarget, allFemaleMembers]);
 
   const handleDownloadSlip = async (rec: MonthlyPaymentRecord) => {
     if (downloadingId) return;
@@ -716,9 +842,28 @@ export default function MonthlyPaymentsScreen() {
                       {m.subtitle}{m.phone ? ` • ${m.phone}` : ''}
                     </Text>
                   </View>
-                  <Text className="text-base font-black text-rose-600 dark:text-rose-400">
-                    ₹{m.amount}
-                  </Text>
+                  <View className="items-end gap-2">
+                    <Text className="text-base font-black text-rose-600 dark:text-rose-400">
+                      ₹{m.amount}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        openMemberDetails({
+                          memberType: m.memberType,
+                          userId: m.memberType === 'primary' ? m.rawId : m.primaryUserId,
+                          femaleMemberId: m.memberType === 'secondary' ? m.rawId : undefined,
+                          fallbackName: m.name,
+                        })
+                      }
+                      activeOpacity={0.8}
+                      className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800"
+                    >
+                      <Eye size={12} color={isDark ? '#7dd3fc' : '#0369a1'} />
+                      <Text className="text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
+                        {tr('विवरण देखें', 'تفصیلات دیکھیں', 'View Details')}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               ))}
             </View>
@@ -854,24 +999,49 @@ export default function MonthlyPaymentsScreen() {
                       ) : null}
                     </View>
 
-                    {rec.status === 'verified' ? (
-                      <TouchableOpacity
-                        onPress={() => handleDownloadSlip(rec)}
-                        disabled={downloadingId === rec.id}
-                        className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400"
-                      >
-                        {downloadingId === rec.id ? (
-                          <ActivityIndicator size="small" color="#064e3b" />
-                        ) : (
-                          <>
-                            <Download size={12} color="#064e3b" />
-                            <Text className="text-[11px] font-extrabold text-emerald-950">
-                              {tr('पर्ची', 'پرچی', 'Slip')}
-                            </Text>
-                          </>
-                        )}
-                      </TouchableOpacity>
-                    ) : null}
+                    <View className="flex-row items-center gap-2">
+                      {isAdminViewer ? (
+                        <TouchableOpacity
+                          onPress={() =>
+                            openMemberDetails({
+                              memberType: isSecondary ? 'secondary' : 'primary',
+                              userId: rec.userId || rec.donorId,
+                              femaleMemberId: rec.femaleMemberId || rec.female_member_id,
+                              fallbackName:
+                                isSecondary && rec.femaleMemberName
+                                  ? rec.femaleMemberName
+                                  : rec.donorName,
+                            })
+                          }
+                          activeOpacity={0.8}
+                          className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800"
+                        >
+                          <Eye size={12} color={isDark ? '#7dd3fc' : '#0369a1'} />
+                          <Text className="text-[11px] font-extrabold text-sky-700 dark:text-sky-300">
+                            {tr('विवरण देखें', 'تفصیلات دیکھیں', 'View Details')}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {rec.status === 'verified' ? (
+                        <TouchableOpacity
+                          onPress={() => handleDownloadSlip(rec)}
+                          disabled={downloadingId === rec.id}
+                          className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400"
+                        >
+                          {downloadingId === rec.id ? (
+                            <ActivityIndicator size="small" color="#064e3b" />
+                          ) : (
+                            <>
+                              <Download size={12} color="#064e3b" />
+                              <Text className="text-[11px] font-extrabold text-emerald-950">
+                                {tr('पर्ची', 'پرچی', 'Slip')}
+                              </Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
                   </View>
                 </View>
               );
@@ -1276,6 +1446,644 @@ export default function MonthlyPaymentsScreen() {
             </TouchableOpacity>
           )}
         </KeyboardAvoidingView>
+      </Modal>
+
+      {/* Admin Member & Payment Details Modal */}
+      <Modal
+        visible={Boolean(detailsTarget)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDetailsTarget(null)}
+      >
+        <View className="flex-1 justify-end bg-slate-900/65">
+          <View className="max-h-[90%] rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
+            {/* Modal Header */}
+            <View className="flex-row items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <View className="flex-row items-center gap-2.5 flex-1 pr-2">
+                <View className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-950/70 items-center justify-center">
+                  <Eye size={18} color={isDark ? '#7dd3fc' : '#0284c7'} />
+                </View>
+                <View className="flex-1">
+                  <Text
+                    className="text-base font-extrabold text-slate-900 dark:text-slate-50"
+                    numberOfLines={1}
+                  >
+                    {detailsTarget?.memberType === 'secondary'
+                      ? detailsTarget?.femaleMember?.name || detailsTarget?.fallbackName
+                      : detailsTarget?.user?.name || detailsTarget?.fallbackName}
+                  </Text>
+                  <Text className="text-[11px] text-slate-500 dark:text-slate-400" numberOfLines={1}>
+                    {detailsTarget?.memberType === 'secondary'
+                      ? `${tr('द्वितीयक सदस्य', 'سیکنڈری ممبر', 'Secondary Member')}${
+                          detailsTarget?.femaleMember?.relation
+                            ? ` • ${detailsTarget.femaleMember.relation}`
+                            : ''
+                        }`
+                      : `${tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary Member')}${
+                          detailsTarget?.user?.membershipId
+                            ? ` • ${detailsTarget.user.membershipId}`
+                            : ''
+                        }`}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setDetailsTarget(null)}
+                className="w-8 h-8 rounded-full items-center justify-center bg-slate-100 dark:bg-slate-800"
+              >
+                <X size={18} color={isDark ? '#94a3b8' : '#475569'} />
+              </TouchableOpacity>
+            </View>
+
+            {detailsTarget && (
+              <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 36 }}>
+                {/* Member Profile & Details */}
+                {(() => {
+                  const u = detailsTarget.user;
+                  const f = detailsTarget.femaleMember;
+                  const p = detailsTarget.primaryUser;
+                  const isSec = detailsTarget.memberType === 'secondary';
+                  const avatarSrc = isSec ? f?.photo_url : u?.avatar;
+                  const displayName = (isSec ? f?.name : u?.name) || detailsTarget.fallbackName;
+                  const statusVal = (isSec ? f?.status : u?.status) || '—';
+                  const monthlyOpted = isSec
+                    ? isMonthlyOptedIn(f?.monthly_payment)
+                    : isMonthlyOptedIn(u?.monthly_payment ?? u?.monthlyPayment);
+                  const autopayStatus = isSec
+                    ? f?.autopay_status
+                    : u?.autopay_status || u?.autopayStatus;
+
+                  return (
+                    <View className="mb-5">
+                      <View className="flex-row items-center gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 mb-3">
+                        <Image
+                          source={{
+                            uri:
+                              avatarSrc && !avatarSrc.startsWith('file://')
+                                ? avatarSrc
+                                : `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=065f46&color=fff`,
+                          }}
+                          className="w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-800"
+                        />
+                        <View className="flex-1">
+                          <View className="flex-row flex-wrap items-center gap-1.5">
+                            <Text className="text-sm font-extrabold text-slate-900 dark:text-white">
+                              {displayName}
+                            </Text>
+                            {u?.isVerified && !isSec ? (
+                              <View className="flex-row items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60">
+                                <ShieldCheck size={10} color="#10b981" />
+                                <Text className="text-[9px] font-bold text-emerald-700 dark:text-emerald-300">
+                                  {tr('सत्यापित', 'تصدیق شدہ', 'Verified')}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <View className="flex-row flex-wrap gap-1.5 mt-1.5">
+                            <View className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800">
+                              <Text className="text-[10px] font-bold uppercase text-slate-700 dark:text-slate-200">
+                                {statusVal}
+                              </Text>
+                            </View>
+                            <View
+                              className={`px-2 py-0.5 rounded ${
+                                monthlyOpted
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/60'
+                                  : 'bg-slate-200 dark:bg-slate-800'
+                              }`}
+                            >
+                              <Text
+                                className={`text-[10px] font-bold ${
+                                  monthlyOpted
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {tr('मासिक:', 'ماہانہ:', 'Monthly:')}{' '}
+                                {monthlyOpted ? tr('सक्रिय', 'فعال', 'Active') : tr('नहीं', 'نہیں', 'No')}
+                              </Text>
+                            </View>
+                            {autopayStatus ? (
+                              <View className="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60">
+                                <Text className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                  Autopay: {autopayStatus}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Info Grid */}
+                      <View className="gap-2">
+                        <View className="flex-row gap-2">
+                          <View className="flex-1 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                            <Text className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                              {tr('फ़ोन नंबर', 'فون نمبر', 'Phone')}
+                            </Text>
+                            <View className="flex-row items-center gap-1">
+                              <Phone size={12} color="#059669" />
+                              <Text className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                                {(isSec ? f?.phone : u?.phone) || '—'}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {isSec ? (
+                            <View className="flex-1 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                              <Text className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                {tr('उम्र / जन्म तिथि', 'عمر / تاریخ پیدائش', 'Age / DOB')}
+                              </Text>
+                              <Text className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                                {f?.age ? `${f.age} yrs` : '—'}
+                                {f?.date_of_birth ? ` (${f.date_of_birth})` : ''}
+                              </Text>
+                            </View>
+                          ) : (
+                            <View className="flex-1 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                              <Text className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                {tr('ईमेल', 'ای میل', 'Email')}
+                              </Text>
+                              <View className="flex-row items-center gap-1">
+                                <Mail size={12} color="#059669" />
+                                <Text
+                                  className="text-xs font-bold text-slate-800 dark:text-slate-200 flex-1"
+                                  numberOfLines={1}
+                                >
+                                  {u?.email || '—'}
+                                </Text>
+                              </View>
+                            </View>
+                          )}
+                        </View>
+
+                        <View className="flex-row gap-2">
+                          <View className="flex-1 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                            <Text className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                              {isSec
+                                ? tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary Member')
+                                : tr('पिता का नाम', 'والد کا نام', "Father's Name")}
+                            </Text>
+                            <Text className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                              {isSec
+                                ? p
+                                  ? `${p.name}${p.phone ? ` (${p.phone})` : ''}`
+                                  : '—'
+                                : u?.fatherName || u?.father_name || '—'}
+                            </Text>
+                          </View>
+
+                          <View className="flex-1 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                            <Text className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                              {tr('जिला / शहर', 'ضلع / شہر', 'District / City')}
+                            </Text>
+                            <View className="flex-row items-center gap-1">
+                              <MapPin size={12} color="#059669" />
+                              <Text
+                                className="text-xs font-bold text-slate-800 dark:text-slate-200 flex-1"
+                                numberOfLines={1}
+                              >
+                                {[
+                                  isSec ? p?.district : u?.district,
+                                  isSec ? p?.city : u?.city,
+                                  isSec ? p?.state : u?.state,
+                                ]
+                                  .filter(Boolean)
+                                  .join(', ') || '—'}
+                              </Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        <View className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                          <Text className="text-[10px] font-bold uppercase text-slate-400 mb-1">
+                            {tr('पूरा पता', 'مکمل پتہ', 'Full Address')}
+                          </Text>
+                          <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            {(isSec ? f?.address || p?.address : u?.address) || '—'}
+                            {!isSec && (u?.pincode || u?.pin_code)
+                              ? ` • PIN: ${u.pincode || u.pin_code}`
+                              : ''}
+                          </Text>
+                          {!isSec && u && (u.houseNo || u.house_no || u.villageTown || u.village_town || u.postOffice || u.post_office || u.block || u.tehsil) ? (
+                            <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                              {[
+                                (u.houseNo || u.house_no) ? `${tr('मकान नं.', 'مکان نمبر', 'House No')}: ${u.houseNo || u.house_no}` : '',
+                                (u.villageTown || u.village_town) ? `${tr('गाँव/कस्बा', 'گاؤں/قصبہ', 'Village/Town')}: ${u.villageTown || u.village_town}` : '',
+                                (u.postOffice || u.post_office) ? `${tr('डाकघर', 'ڈاکخانہ', 'Post Office')}: ${u.postOffice || u.post_office}` : '',
+                                u.block ? `${tr('ब्लॉक', 'بلاک', 'Block')}: ${u.block}` : '',
+                                u.tehsil ? `${tr('तहसील', 'تحصیل', 'Tehsil')}: ${u.tehsil}` : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' • ')}
+                            </Text>
+                          ) : null}
+                        </View>
+
+                        {/* Aadhaar & Document Details */}
+                        {(() => {
+                          const aadhaarNum = isSec ? f?.aadhaar_number : undefined;
+                          const aadhaarFront = isSec ? f?.aadhaar_front_url : u?.aadhaarFrontUrl;
+                          const aadhaarBack = isSec ? f?.aadhaar_back_url : u?.aadhaarBackUrl;
+                          const extraDoc = !isSec ? u?.documentUrl : undefined;
+                          return (
+                            <View className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-800/40">
+                              <View className="flex-row flex-wrap items-center justify-between gap-2 mb-2">
+                                <Text className="text-[10px] font-extrabold uppercase text-amber-800 dark:text-amber-300">
+                                  {tr('आधार व दस्तावेज़', 'آدھار اور دستاویزات', 'Aadhaar & Documents')}
+                                </Text>
+                                {aadhaarNum ? (
+                                  <View className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800">
+                                    <Text className="text-[11px] font-mono font-bold text-slate-800 dark:text-slate-100">
+                                      {tr('आधार:', 'آدھار:', 'Aadhaar:')} {aadhaarNum}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              {aadhaarFront || aadhaarBack || extraDoc ? (
+                                <View className="flex-row gap-2">
+                                  {aadhaarFront ? (
+                                    <TouchableOpacity
+                                      onPress={() => setPreviewImageUrl(aadhaarFront)}
+                                      activeOpacity={0.85}
+                                      className="flex-1 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                    >
+                                      <Image source={{ uri: aadhaarFront }} className="w-full h-20" resizeMode="cover" />
+                                      <Text className="text-[10px] font-bold text-center py-1 text-slate-700 dark:text-slate-200">
+                                        {tr('आधार फ्रंट', 'آدھار فرنٹ', 'Front')}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ) : null}
+                                  {aadhaarBack ? (
+                                    <TouchableOpacity
+                                      onPress={() => setPreviewImageUrl(aadhaarBack)}
+                                      activeOpacity={0.85}
+                                      className="flex-1 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                    >
+                                      <Image source={{ uri: aadhaarBack }} className="w-full h-20" resizeMode="cover" />
+                                      <Text className="text-[10px] font-bold text-center py-1 text-slate-700 dark:text-slate-200">
+                                        {tr('आधार बैक', 'آدھار بیک', 'Back')}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ) : null}
+                                  {extraDoc ? (
+                                    <TouchableOpacity
+                                      onPress={() => setPreviewImageUrl(extraDoc)}
+                                      activeOpacity={0.85}
+                                      className="flex-1 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                                    >
+                                      <Image source={{ uri: extraDoc }} className="w-full h-20" resizeMode="cover" />
+                                      <Text className="text-[10px] font-bold text-center py-1 text-slate-700 dark:text-slate-200">
+                                        {tr('दस्तावेज़', 'دستاویز', 'Document')}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  ) : null}
+                                </View>
+                              ) : (
+                                <Text className="text-[11px] text-slate-400 italic">
+                                  {tr('कोई आधार फोटो अपलोड नहीं है', 'کوئی آدھار تصویر اپ لوڈ نہیں ہے', 'No Aadhaar photo uploaded')}
+                                </Text>
+                              )}
+                            </View>
+                          );
+                        })()}
+
+                        {/* Registration & Other Details */}
+                        {(() => {
+                          const regFee = isSec ? f?.fee_amount : u?.membershipFee;
+                          const regMethod = isSec ? f?.payment_method : u?.paymentMethod;
+                          const regUtr = isSec ? f?.payment_utr : u?.paymentUtr;
+                          const regShot = isSec ? f?.payment_screenshot_url : u?.paymentScreenshotUrl;
+                          const rejReason = isSec ? f?.rejection_reason : (u?.rejection_reason || u?.rejectionReason);
+
+                          return (
+                            <View className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                              <Text className="text-[10px] font-extrabold uppercase text-slate-500 dark:text-slate-400 mb-2">
+                                {tr('पंजीकरण व अन्य विवरण', 'رجسٹریشن اور دیگر تفصیلات', 'Registration & Other Details')}
+                              </Text>
+                              <View className="flex-row flex-wrap gap-y-2">
+                                {!isSec && u?.communityName ? (
+                                  <View className="w-1/2 pr-2">
+                                    <Text className="text-[10px] text-slate-400">{tr('समुदाय', 'کمیونٹی', 'Community')}</Text>
+                                    <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">{u.communityName}</Text>
+                                  </View>
+                                ) : null}
+                                {!isSec && u?.religion ? (
+                                  <View className="w-1/2 pr-2">
+                                    <Text className="text-[10px] text-slate-400">{tr('धर्म', 'مذہب', 'Religion')}</Text>
+                                    <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">{u.religion}</Text>
+                                  </View>
+                                ) : null}
+                                {!isSec && (u?.helpType || u?.help_type) ? (
+                                  <View className="w-1/2 pr-2">
+                                    <Text className="text-[10px] text-slate-400">{tr('सहायता प्रकार', 'مدد کی قسم', 'Help Type')}</Text>
+                                    <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">{u.helpType || u.help_type}</Text>
+                                  </View>
+                                ) : null}
+                                {regFee !== undefined && regFee !== null ? (
+                                  <View className="w-1/2 pr-2">
+                                    <Text className="text-[10px] text-slate-400">{tr('पंजीकरण शुल्क', 'رجسٹریشن فیس', 'Registration Fee')}</Text>
+                                    <Text className="text-xs font-bold text-emerald-600 dark:text-emerald-400">₹{regFee}</Text>
+                                  </View>
+                                ) : null}
+                                {regMethod ? (
+                                  <View className="w-1/2 pr-2">
+                                    <Text className="text-[10px] text-slate-400">{tr('भुगतान माध्यम', 'ادائیگی کا طریقہ', 'Payment Method')}</Text>
+                                    <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">{regMethod}</Text>
+                                  </View>
+                                ) : null}
+                                {regUtr ? (
+                                  <View className="w-1/2 pr-2">
+                                    <Text className="text-[10px] text-slate-400">{tr('पंजीकरण UTR', 'رجسٹریشن UTR', 'Registration UTR')}</Text>
+                                    <Text className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">{regUtr}</Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                              {regShot ? (
+                                <TouchableOpacity
+                                  onPress={() => setPreviewImageUrl(regShot)}
+                                  className="flex-row items-center gap-1.5 mt-2"
+                                >
+                                  <Eye size={13} color={isDark ? '#38bdf8' : '#0284c7'} />
+                                  <Text className="text-xs font-bold text-sky-600 dark:text-sky-400">
+                                    {tr('पंजीकरण भुगतान स्क्रीनशॉट देखें', 'رجسٹریشن اسکرین شاٹ دیکھیں', 'View Registration Payment Screenshot')}
+                                  </Text>
+                                </TouchableOpacity>
+                              ) : null}
+                              {rejReason ? (
+                                <Text className="text-xs font-semibold text-rose-600 dark:text-rose-400 mt-1.5">
+                                  {tr('अस्वीकृति कारण:', 'مسترد کرنے کی وجہ:', 'Rejection Reason:')} {rejReason}
+                                </Text>
+                              ) : null}
+                            </View>
+                          );
+                        })()}
+
+                        {!isSec && u ? (
+                          <View className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200/70 dark:border-slate-800">
+                            <Text className="text-[10px] font-bold uppercase text-slate-400 mb-0.5">
+                              {tr('भूमिका व शामिल तिथि', 'کردار اور شمولیت کی تاریخ', 'Role & Join Date')}
+                            </Text>
+                            <Text className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                              {u.role?.toUpperCase()}
+                              {u.districtRole || u.district_role ? ` (${u.districtRole || u.district_role})` : ''}
+                              {' • '}
+                              {u.joinDate
+                                ? new Date(u.joinDate).toLocaleDateString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })
+                                : '—'}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {!isSec && detailsLinkedFemales.length > 0 ? (
+                          <View className="p-3 rounded-xl bg-pink-50 dark:bg-pink-950/30 border border-pink-200 dark:border-pink-800">
+                            <Text className="text-[10px] font-bold uppercase text-pink-600 dark:text-pink-300 mb-0.5">
+                              {tr('जुड़े महिला सदस्य', 'منسلک خواتین اراکین', 'Linked Female Members')}
+                            </Text>
+                            <Text className="text-xs font-bold text-pink-800 dark:text-pink-200">
+                              {detailsLinkedFemales.map((fm) => fm.name).join(', ')}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {/* Nominee Details */}
+                        {detailsNominees.length > 0 ? (
+                          <View className="p-3.5 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-800/40 gap-2">
+                            <Text className="text-[10px] font-extrabold uppercase text-emerald-800 dark:text-emerald-300">
+                              {tr('नॉमिनी विवरण (Nominee)', 'نامزد کی تفصیلات', 'Nominee Details')}
+                            </Text>
+                            {detailsNominees.map((nom) => (
+                              <View
+                                key={nom.id}
+                                className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-100 dark:border-emerald-900"
+                              >
+                                <Text className="text-xs font-bold text-slate-900 dark:text-white">
+                                  {nom.nominee_name} ({nom.relation})
+                                </Text>
+                                <Text className="text-[11px] text-slate-500 font-mono mt-0.5">
+                                  Ph: {nom.phone} • Share: {nom.share_percentage || 100}%
+                                </Text>
+                                {nom.aadhaar_number ? (
+                                  <Text className="text-[11px] text-slate-600 dark:text-slate-300 font-mono mt-0.5">
+                                    Aadhaar: {nom.aadhaar_number}
+                                  </Text>
+                                ) : null}
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+
+                        {/* Bank Account Details */}
+                        {detailsBankAccounts.length > 0 ? (
+                          <View className="p-3.5 rounded-2xl bg-teal-50/60 dark:bg-teal-950/20 border border-teal-200/70 dark:border-teal-800/40 gap-2">
+                            <Text className="text-[10px] font-extrabold uppercase text-teal-800 dark:text-teal-300">
+                              {tr('बैंक खाता विवरण (Bank)', 'بینک کی تفصیلات', 'Bank Account Details')}
+                            </Text>
+                            {detailsBankAccounts.map((b) => (
+                              <View
+                                key={b.id}
+                                className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-teal-900"
+                              >
+                                <Text className="text-xs font-bold text-slate-900 dark:text-white uppercase">
+                                  {b.bank_name} ({b.account_holder_name})
+                                </Text>
+                                <Text className="text-[11px] text-slate-500 font-mono mt-0.5">
+                                  A/C: {b.account_number} • IFSC: {b.ifsc_code}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
+                  );
+                })()}
+
+                {/* All Monthly Payments Section */}
+                <View className="pt-4 border-t border-slate-200 dark:border-slate-800">
+                  <View className="flex-row items-center justify-between mb-3">
+                    <View className="flex-row items-center gap-1.5">
+                      <IndianRupee size={16} color="#059669" />
+                      <Text className="text-sm font-black text-slate-900 dark:text-white">
+                        {tr('सभी मासिक भुगतान', 'تمام ماہانہ ادائیگیاں', 'All Monthly Payments')} ({detailsPayments.length})
+                      </Text>
+                    </View>
+                    {(() => {
+                      const verifiedList = detailsPayments.filter((p) => p.status === 'verified');
+                      const verifiedSum = verifiedList.reduce(
+                        (acc, p) => acc + Number(p.amountINR || 0),
+                        0
+                      );
+                      return (
+                        <View className="px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/60">
+                          <Text className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                            ₹{verifiedSum.toLocaleString('en-IN')} ({verifiedList.length})
+                          </Text>
+                        </View>
+                      );
+                    })()}
+                  </View>
+
+                  {loadingDetailsRecords && detailsPayments.length === 0 ? (
+                    <View className="py-6 items-center">
+                      <ActivityIndicator size="small" color="#059669" />
+                    </View>
+                  ) : detailsPayments.length === 0 ? (
+                    <View className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 items-center">
+                      <Text className="text-xs text-slate-500 dark:text-slate-400 text-center">
+                        {tr(
+                          'इस सदस्य का कोई मासिक भुगतान रिकॉर्ड नहीं मिला।',
+                          'اس رکن کا کوئی ماہانہ ادائیگی ریکارڈ نہیں ملا۔',
+                          'No monthly payment records found for this member.'
+                        )}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View className="gap-2.5">
+                      {detailsPayments.map((p) => {
+                        const mLabel = p.billingMonth
+                          ? formatBillingMonthLabel(p.billingMonth, lang)
+                          : '—';
+                        const isSecRow = p.memberType === 'secondary';
+                        return (
+                          <View
+                            key={p.id}
+                            className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800"
+                          >
+                            <View className="flex-row items-start justify-between gap-2">
+                              <View className="flex-1">
+                                <View className="flex-row flex-wrap items-center gap-1.5 mb-1">
+                                  <Text className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                                    {mLabel}
+                                  </Text>
+                                  <View
+                                    className={`px-2 py-0.5 rounded-full ${
+                                      isSecRow
+                                        ? 'bg-pink-100 dark:bg-pink-950/50'
+                                        : 'bg-blue-100 dark:bg-blue-950/50'
+                                    }`}
+                                  >
+                                    <Text
+                                      className={`text-[9px] font-bold ${
+                                        isSecRow
+                                          ? 'text-pink-700 dark:text-pink-300'
+                                          : 'text-blue-700 dark:text-blue-300'
+                                      }`}
+                                    >
+                                      {isSecRow
+                                        ? `${tr('द्वितीयक', 'سیکنڈری', 'Secondary')}${p.femaleMemberName ? `: ${p.femaleMemberName}` : ''}`
+                                        : tr('प्राथमिक', 'پرائمری', 'Primary')}
+                                    </Text>
+                                  </View>
+                                  <View
+                                    className={`px-2 py-0.5 rounded-full ${
+                                      p.status === 'verified'
+                                        ? 'bg-emerald-100 dark:bg-emerald-950/50'
+                                        : p.status === 'pending_verification' || (p.status as string) === 'pending'
+                                          ? 'bg-amber-100 dark:bg-amber-950/50'
+                                          : 'bg-rose-100 dark:bg-rose-950/50'
+                                    }`}
+                                  >
+                                    <Text
+                                      className={`text-[9px] font-bold ${
+                                        p.status === 'verified'
+                                          ? 'text-emerald-700 dark:text-emerald-300'
+                                          : p.status === 'pending_verification' || (p.status as string) === 'pending'
+                                            ? 'text-amber-700 dark:text-amber-300'
+                                            : 'text-rose-700 dark:text-rose-300'
+                                      }`}
+                                    >
+                                      {p.status === 'verified'
+                                        ? tr('सत्यापित', 'تصدیق شدہ', 'Verified')
+                                        : p.status === 'pending_verification' || (p.status as string) === 'pending'
+                                          ? tr('लंबित', 'زیر التواء', 'Pending')
+                                          : tr('अस्वीकृत', 'مسترد', 'Rejected')}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <Text className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                                  {p.date || '—'} • {p.paymentMethod || 'UPI'}
+                                </Text>
+                                {p.utrNumber || p.transactionId ? (
+                                  <Text className="text-[10px] text-slate-500 dark:text-slate-400 font-mono mt-0.5">
+                                    UTR: {p.utrNumber || p.transactionId}
+                                  </Text>
+                                ) : null}
+                              </View>
+
+                              <View className="items-end gap-1.5">
+                                <Text className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                                  ₹{Number(p.amountINR || 0).toLocaleString('en-IN')}
+                                </Text>
+                                {p.paymentScreenshotUrl ? (
+                                  <TouchableOpacity
+                                    onPress={() => setPreviewImageUrl(p.paymentScreenshotUrl!)}
+                                    className="flex-row items-center gap-1 px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800"
+                                  >
+                                    <Eye size={11} color={isDark ? '#e2e8f0' : '#334155'} />
+                                    <Text className="text-[10px] font-bold text-slate-700 dark:text-slate-200">
+                                      {tr('रसीद', 'تصویر', 'Proof')}
+                                    </Text>
+                                  </TouchableOpacity>
+                                ) : null}
+                                {p.status === 'verified' ? (
+                                  <TouchableOpacity
+                                    onPress={() => handleDownloadSlip(p)}
+                                    disabled={downloadingId === p.id}
+                                    className="flex-row items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400"
+                                  >
+                                    {downloadingId === p.id ? (
+                                      <ActivityIndicator size="small" color="#064e3b" />
+                                    ) : (
+                                      <>
+                                        <Download size={11} color="#064e3b" />
+                                        <Text className="text-[10px] font-extrabold text-emerald-950">
+                                          {tr('पर्ची', 'پرچی', 'Slip')}
+                                        </Text>
+                                      </>
+                                    )}
+                                  </TouchableOpacity>
+                                ) : null}
+                              </View>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Full-Screen Image Preview Modal */}
+      <Modal
+        visible={Boolean(previewImageUrl)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewImageUrl(null)}
+      >
+        <View className="flex-1 bg-black/90 justify-center items-center p-4">
+          <TouchableOpacity
+            onPress={() => setPreviewImageUrl(null)}
+            className="absolute top-12 right-5 z-10 w-10 h-10 rounded-full bg-white/20 items-center justify-center"
+          >
+            <X size={22} color="#ffffff" />
+          </TouchableOpacity>
+          {previewImageUrl ? (
+            <Image
+              source={{ uri: previewImageUrl }}
+              className="w-full h-[75%]"
+              resizeMode="contain"
+            />
+          ) : null}
+        </View>
       </Modal>
     </View>
   );
