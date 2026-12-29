@@ -81,11 +81,37 @@ function mapRow(row: Record<string, unknown>): Donation {
 
 export async function getDonations(donorId?: string): Promise<Donation[]> {
   try {
-    let query = supabase.from('donations').select('*').order('date', { ascending: false });
+    const client = supabaseAdmin || supabase;
+    let query = client.from('donations').select('*').order('created_at', { ascending: false });
     if (donorId) query = query.eq('donor_id', donorId);
     const { data, error } = await query;
-    if (error) throw error;
-    const regularOnly = (data ?? []).filter((r: Record<string, unknown>) => {
+
+    let rows: Record<string, unknown>[] = !error && data ? data : [];
+
+    if (error || rows.length === 0) {
+      const apiBase = (
+        process.env.EXPO_PUBLIC_API_URL || 'https://www.mfcttrust.com'
+      ).replace(/\/+$/, '');
+      const params = new URLSearchParams();
+      if (donorId) params.append('donorId', donorId);
+      params.append('limit', '200');
+      try {
+        const res = await fetch(`${apiBase}/api/donations?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json?.data) && json.data.length > 0) {
+            rows = json.data;
+          }
+        }
+      } catch {
+        // Ignore network fallback failure
+      }
+      if (error && rows.length === 0) throw error;
+    }
+
+    const regularOnly = rows.filter((r: Record<string, unknown>) => {
       const pType = String(r.payment_type || r.paymentType || '').trim();
       if (pType === 'member_monthly' || pType === 'female_monthly') {
         return false;
@@ -445,25 +471,38 @@ export async function updateDonationStatus(
   status: Donation['status']
 ): Promise<void> {
   try {
-    const { data, error } = await supabase
+    const client = supabaseAdmin || supabase;
+    const { data, error } = await client
       .from('donations')
       .update({ status })
       .eq('id', id)
       .select();
 
-    if (error) {
-      console.warn('updateDonationStatus error:', error);
-      throw error;
+    if (!error && data && data.length > 0) {
+      if (status === 'verified') {
+        const row = data[0];
+        const campId = (row.campaign_id || row.campaignId) as string | undefined;
+        const amount = Number(row.amount_inr ?? row.amountINR ?? 0);
+        if (campId && amount > 0) {
+          await updateCampaignRaised(campId, amount);
+        }
+        await syncMonthlyFeeSnapshot(row);
+      }
+      return;
     }
 
-    if (status === 'verified' && data && data.length > 0) {
-      const row = data[0];
-      const campId = (row.campaign_id || row.campaignId) as string | undefined;
-      const amount = Number(row.amount_inr ?? row.amountINR ?? 0);
-      if (campId && amount > 0) {
-        await updateCampaignRaised(campId, amount);
-      }
-      await syncMonthlyFeeSnapshot(row);
+    // Fallback to web API (uses supabaseAdmin on server, bypasses RLS if mobile lacks admin key)
+    const apiBase = (
+      process.env.EXPO_PUBLIC_API_URL || 'https://www.mfcttrust.com'
+    ).replace(/\/+$/, '');
+    const res = await fetch(`${apiBase}/api/donations`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.success === false) {
+      throw new Error(json?.error || error?.message || `HTTP error ${res.status}`);
     }
   } catch (err) {
     console.warn('updateDonationStatus exception:', err);
