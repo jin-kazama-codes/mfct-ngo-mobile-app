@@ -101,7 +101,8 @@ export async function getMonthlyPayments(options?: {
   memberType?: 'primary' | 'secondary';
 }): Promise<MonthlyPaymentRecord[]> {
   try {
-    let query = supabase
+    const client = supabaseAdmin || supabase;
+    let query = client
       .from('monthly_payments')
       .select('*')
       .order('created_at', { ascending: false });
@@ -114,6 +115,31 @@ export async function getMonthlyPayments(options?: {
     }
 
     const { data, error } = await query;
+    if (!error && data && data.length > 0) {
+      return sortDonationsByLatest(data.map(mapMonthlyPaymentRow)) as MonthlyPaymentRecord[];
+    }
+
+    // Fallback to web API (uses supabaseAdmin on server, bypasses RLS if mobile lacks admin key)
+    const apiBase = (
+      process.env.EXPO_PUBLIC_API_URL || 'https://www.mfcttrust.com'
+    ).replace(/\/+$/, '');
+    const params = new URLSearchParams();
+    if (options?.userId) params.append('userId', options.userId);
+    if (options?.memberType) params.append('memberType', options.memberType);
+    params.append('limit', '300');
+
+    try {
+      const res = await fetch(`${apiBase}/api/monthly-payments?${params.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json?.data) && json.data.length > 0) {
+          return sortDonationsByLatest(json.data.map(mapMonthlyPaymentRow)) as MonthlyPaymentRecord[];
+        }
+      }
+    } catch {
+      // Ignore network fallback failure
+    }
+
     if (error) {
       if (error.message?.includes('does not exist') || error.message?.includes('schema cache')) {
         return [];

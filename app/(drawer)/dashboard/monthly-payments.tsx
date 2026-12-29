@@ -66,6 +66,8 @@ import {
   MapPin,
   ShieldCheck,
   IndianRupee,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react-native';
 import { getLanguageCode } from '../../../src/lib/translateEntity';
 import { downloadDonationPaymentSlipPdf } from '../../../src/services/receiptPdfService';
@@ -133,6 +135,15 @@ export default function MonthlyPaymentsScreen() {
   const [detailsBankAccounts, setDetailsBankAccounts] = useState<MemberBankDetails[]>([]);
   const [loadingDetailsRecords, setLoadingDetailsRecords] = useState(false);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [monthPickerTarget, setMonthPickerTarget] = useState<'admin' | 'pay' | null>(null);
+  const [pickerYear, setPickerYear] = useState<number>(() => new Date().getFullYear());
+
+  const openMonthPicker = (target: 'admin' | 'pay') => {
+    const currentVal = target === 'admin' ? selectedAdminMonth : payBillingMonth;
+    const yr = parseInt((currentVal || '').split('-')[0], 10);
+    setPickerYear(Number.isFinite(yr) && yr > 2000 ? yr : new Date().getFullYear());
+    setMonthPickerTarget(target);
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -757,16 +768,18 @@ export default function MonthlyPaymentsScreen() {
               <Text className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {tr('एडमिन भुगतान स्थिति', 'ایڈمن ادائیگی کی صورتحال', 'Admin Payment Status')}
               </Text>
-              <TextInput
-                value={selectedAdminMonth}
-                onChangeText={(v) => {
-                  setSelectedAdminMonth(v);
-                  setCurrentPage(1);
-                }}
-                placeholder="YYYY-MM"
-                placeholderTextColor="#94a3b8"
-                className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-900 dark:text-slate-100 w-24 text-center"
-              />
+              <TouchableOpacity
+                onPress={() => openMonthPicker('admin')}
+                activeOpacity={0.8}
+                className="flex-row items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5"
+              >
+                <Calendar size={13} color={isDark ? '#6ee7b7' : '#047857'} />
+                <Text className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  {selectedAdminMonth
+                    ? formatBillingMonthLabel(selectedAdminMonth, lang)
+                    : tr('माह चुनें', 'مہینہ منتخب کریں', 'Select Month')}
+                </Text>
+              </TouchableOpacity>
             </View>
             <View className="flex-row gap-2">
               {(
@@ -1194,15 +1207,20 @@ export default function MonthlyPaymentsScreen() {
                 </View>
                 <View className="flex-1">
                   <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                    {tr('माह (YYYY-MM)', 'مہینہ (YYYY-MM)', 'Month (YYYY-MM)')}
+                    {tr('माह चुनें', 'مہینہ منتخب کریں', 'Billing Month')}
                   </Text>
-                  <TextInput
-                    value={payBillingMonth}
-                    onChangeText={setPayBillingMonth}
-                    placeholder="2026-12"
-                    placeholderTextColor="#94a3b8"
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-sm font-bold text-slate-900 dark:text-slate-50"
-                  />
+                  <TouchableOpacity
+                    onPress={() => openMonthPicker('pay')}
+                    activeOpacity={0.8}
+                    className="flex-row items-center justify-between rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3"
+                  >
+                    <Text className="text-sm font-bold text-slate-900 dark:text-slate-50" numberOfLines={1}>
+                      {payBillingMonth
+                        ? formatBillingMonthLabel(payBillingMonth, lang)
+                        : tr('माह चुनें', 'مہینہ منتخب کریں', 'Select Month')}
+                    </Text>
+                    <Calendar size={16} color={isDark ? '#6ee7b7' : '#047857'} />
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -2084,6 +2102,121 @@ export default function MonthlyPaymentsScreen() {
             />
           ) : null}
         </View>
+      </Modal>
+
+      {/* Month & Year Picker Modal */}
+      <Modal
+        visible={Boolean(monthPickerTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMonthPickerTarget(null)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setMonthPickerTarget(null)}
+          className="flex-1 bg-slate-900/65 justify-center items-center p-5"
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5"
+          >
+            {/* Header */}
+            <View className="flex-row items-center justify-between mb-4">
+              <View className="flex-row items-center gap-2">
+                <Calendar size={18} color="#059669" />
+                <Text className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {tr('माह चुनें', 'مہینہ منتخب کریں', 'Select Month')}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setMonthPickerTarget(null)}
+                className="w-8 h-8 rounded-full items-center justify-center bg-slate-100 dark:bg-slate-800"
+              >
+                <X size={16} color={isDark ? '#94a3b8' : '#475569'} />
+              </TouchableOpacity>
+            </View>
+
+            {/* Year Selector */}
+            <View className="flex-row items-center justify-between bg-slate-50 dark:bg-slate-800 rounded-2xl px-4 py-2.5 mb-4 border border-slate-200 dark:border-slate-700">
+              <TouchableOpacity
+                onPress={() => setPickerYear((y) => y - 1)}
+                className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+              >
+                <ChevronLeft size={16} color={isDark ? '#e2e8f0' : '#334155'} />
+              </TouchableOpacity>
+              <Text className="text-base font-black text-slate-900 dark:text-white">
+                {pickerYear}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setPickerYear((y) => y + 1)}
+                className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+              >
+                <ChevronRight size={16} color={isDark ? '#e2e8f0' : '#334155'} />
+              </TouchableOpacity>
+            </View>
+
+            {/* 12 Months Grid */}
+            <View className="flex-row flex-wrap gap-2 mb-4">
+              {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(
+                (label, idx) => {
+                  const mm = String(idx + 1).padStart(2, '0');
+                  const key = `${pickerYear}-${mm}`;
+                  const activeVal =
+                    monthPickerTarget === 'admin' ? selectedAdminMonth : payBillingMonth;
+                  const isSelected = activeVal === key;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      onPress={() => {
+                        if (monthPickerTarget === 'admin') {
+                          setSelectedAdminMonth(key);
+                          setCurrentPage(1);
+                        } else if (monthPickerTarget === 'pay') {
+                          setPayBillingMonth(key);
+                        }
+                        setMonthPickerTarget(null);
+                      }}
+                      activeOpacity={0.8}
+                      className={`w-[31%] py-3 rounded-xl items-center border ${
+                        isSelected
+                          ? 'bg-emerald-600 border-emerald-600'
+                          : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-extrabold ${
+                          isSelected ? 'text-white' : 'text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }
+              )}
+            </View>
+
+            {/* Quick Current Month Button */}
+            <TouchableOpacity
+              onPress={() => {
+                const current = getBillingMonthKey();
+                if (monthPickerTarget === 'admin') {
+                  setSelectedAdminMonth(current);
+                  setCurrentPage(1);
+                } else if (monthPickerTarget === 'pay') {
+                  setPayBillingMonth(current);
+                }
+                setMonthPickerTarget(null);
+              }}
+              className="py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 items-center"
+            >
+              <Text className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                {tr('वर्तमान माह चुनें', 'موجودہ مہینہ منتخب کریں', 'Select Current Month')}
+              </Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
