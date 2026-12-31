@@ -9,6 +9,7 @@ import {
   translateCommunityName,
   translateCategory,
 } from '../lib/translateEntity';
+import { formatBillingMonthLabel, isMonthlyFeeRecord } from '../lib/monthlyPaymentUtils';
 import { MFCT_LOGO_BASE64 } from './mfctLogoBase64';
 
 export interface GeneratePdfResult {
@@ -835,11 +836,17 @@ export function generateDonationPaymentSlipHtml(donation: Donation): string {
   const amount = `₹${Number(donation.amountINR || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
   const dateStr = formatSlipDate(donation.date);
 
+  const isMonthly = isMonthlyFeeRecord(donation);
+  const billingMonth = (donation.billingMonth || donation.billing_month || '').trim();
+  const billingMonthLabel = billingMonth ? formatBillingMonthLabel(billingMonth, 'en') : '';
+
   const details: [string, string][] = [
     ['Donation Recipient', 'Mohammad Faeem Charitable Trust (MFCT)'],
     ['Donor Name', donorName],
     ['Campaign / Cause', campaignTitle],
-    ['Donation Category', category],
+    ...(isMonthly
+      ? (billingMonthLabel ? [['Billing Month', billingMonthLabel] as [string, string]] : [])
+      : [['Donation Category', category] as [string, string]]),
     ['Community', communityName],
     ['Donated Amount', amount],
     ['Date', dateStr],

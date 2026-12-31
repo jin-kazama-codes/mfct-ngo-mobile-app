@@ -65,7 +65,7 @@ export function mapMonthlyPaymentRow(row: Record<string, unknown>): MonthlyPayme
         (memberType === 'secondary' ? 'Monthly Fee - Secondary Member' : 'Monthly Fee - Primary Member')) as string,
     communityName: (row.communityName || row.community_name || 'Mohammad Faeem Charitable Trust (MFCT)') as string,
     amountINR: Number(row.amountINR ?? row.amount_inr ?? 0),
-    category: (row.category as DonationCategory) || 'General',
+    category: (row.category as DonationCategory) || undefined,
     isOutsideCommunity: false,
     paymentMethod: ((row.paymentMethod || row.payment_method) as Donation['paymentMethod']) || 'UPI',
     payment_method: ((row.payment_method || row.paymentMethod) as string) || 'UPI',
@@ -210,7 +210,6 @@ export async function createMonthlyPayment(
         : `Monthly Fee - Primary (${input.donorName.trim()})`),
     community_name: input.communityName || 'Mohammad Faeem Charitable Trust (MFCT)',
     district: input.district || null,
-    category: input.category || 'General',
     status: input.status || 'pending_verification',
     date: input.date || now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     created_at: nowIso,
@@ -256,12 +255,43 @@ export async function createMonthlyPayment(
 
 export async function updateMonthlyPaymentStatus(
   id: string,
-  status: Donation['status']
+  status: Donation['status'],
+  rejectionReason?: string
 ): Promise<void> {
+  const apiBase = (
+    process.env.EXPO_PUBLIC_API_URL || 'https://www.mfcttrust.com'
+  ).replace(/\/+$/, '');
+
+  try {
+    const res = await fetch(`${apiBase}/api/monthly-payments`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        status,
+        rejectionReason: rejectionReason ?? null,
+        rejection_reason: rejectionReason ?? null,
+      }),
+    });
+    if (res.ok) {
+      return;
+    }
+  } catch {
+    // Fallback to direct Supabase update if API is unreachable
+  }
+
   const client = supabaseAdmin || supabase;
+  const patch: Record<string, unknown> = {
+    status,
+    updated_at: new Date().toISOString(),
+  };
+  if (rejectionReason !== undefined) {
+    patch.rejection_reason = rejectionReason || null;
+  }
+
   const { error } = await client
     .from('monthly_payments')
-    .update({ status, updated_at: new Date().toISOString() })
+    .update(patch)
     .eq('id', id);
 
   if (error) throw error;

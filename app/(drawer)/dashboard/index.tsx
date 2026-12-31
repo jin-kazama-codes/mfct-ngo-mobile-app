@@ -16,11 +16,14 @@ import {
   CommunityAdminSkeleton,
 } from '../../../src/components/SkeletonLoader';
 import { getDonations } from '../../../src/services/donationService';
+import { getMonthlyPayments, MonthlyPaymentRecord } from '../../../src/services/monthlyPaymentService';
+import { getFemaleFamilyMembers } from '../../../src/services/memberService';
+import { getBillingMonthKey, getDonationBillingMonth, isMonthlyOptedIn } from '../../../src/lib/monthlyPaymentUtils';
 import { getCampaigns } from '../../../src/services/campaignService';
 import { getUsers, getUnverifiedUsers } from '../../../src/services/userService';
 import { getCommunities } from '../../../src/services/communityService';
 import { broadcastAnnouncement } from '../../../src/services/adminService';
-import { Campaign, Donation, User, UserRole, Community, DistrictRoleKey } from '../../../src/types';
+import { Campaign, Donation, FemaleFamilyMember, User, UserRole, Community, DistrictRoleKey } from '../../../src/types';
 import {
   getLanguageCode,
   translateRole,
@@ -68,6 +71,8 @@ export default function DashboardIndex() {
   const [communityCampaigns, setCommunityCampaigns] = useState<Campaign[]>([]);
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [communities, setCommunities] = useState<Community[]>([]);
+  const [monthlyPayments, setMonthlyPayments] = useState<MonthlyPaymentRecord[]>([]);
+  const [femaleMembers, setFemaleMembers] = useState<FemaleFamilyMember[]>([]);
   const [community, setCommunity] = useState<Community | null>(null);
   const [pendingKycCount, setPendingKycCount] = useState(0);
   const [pendingUtrCount, setPendingUtrCount] = useState(0);
@@ -283,14 +288,18 @@ export default function DashboardIndex() {
 
         } else {
           // Executive / Super Admin
-          const [allDons, usersList, commList] = await Promise.all([
-            getDonations(),
-            getUsers(),
-            getCommunities(),
+          const [allDons, usersList, commList, monthlies, females] = await Promise.all([
+            getDonations().catch(() => []),
+            getUsers().catch(() => []),
+            getCommunities().catch(() => []),
+            getMonthlyPayments().catch(() => []),
+            getFemaleFamilyMembers().catch(() => []),
           ]);
           setDonations(allDons);
           setAllUsers(usersList);
           setCommunities(commList);
+          setMonthlyPayments(monthlies);
+          setFemaleMembers(females);
         }
       } catch (err) {
         console.error('Dashboard load error:', err);
@@ -882,8 +891,32 @@ export default function DashboardIndex() {
   // ----------------------------------------------------
   // 3. EXECUTIVE & SUPER ADMIN DASHBOARD
   // ----------------------------------------------------
-  const totalPlatformRaised = communities.reduce((acc, c) => acc + (c.totalRaisedINR ?? c.total_raised_inr ?? 0), 0);
+  const commRaisedTotal = communities.reduce((acc, c) => acc + (c.totalRaisedINR ?? c.total_raised_inr ?? 0), 0);
+  const donationsRaised = donations
+    .filter((d) => d.status === 'verified')
+    .reduce((acc, d) => acc + Number(d.amountINR || 0), 0);
+  const monthlyRaised = monthlyPayments
+    .filter((m) => m.status === 'verified')
+    .reduce((acc, m) => acc + Number(m.amountINR || 0), 0);
+  const totalPlatformRaised = Math.max(commRaisedTotal, donationsRaised + monthlyRaised);
   const pendingApprovals = campaignsList.filter(c => c.status === 'pending_approval' || c.status === 'pending');
+
+  const currentMonthKey = getBillingMonthKey();
+  const thisMonthPayments = monthlyPayments.filter(
+    (m) => m.status !== 'rejected' && getDonationBillingMonth(m as Donation) === currentMonthKey
+  );
+  const thisMonthVerifiedAmt = thisMonthPayments
+    .filter((m) => m.status === 'verified')
+    .reduce((acc, m) => acc + Number(m.amountINR || 0), 0);
+  const thisMonthPaidCount = thisMonthPayments.filter((m) => m.status === 'verified').length;
+  const optedInTotalCount =
+    allUsers.filter((u) => u.status !== 'rejected' && isMonthlyOptedIn(u.monthly_payment ?? u.monthlyPayment)).length +
+    femaleMembers.filter((f) => f.status !== 'rejected' && isMonthlyOptedIn(f.monthly_payment)).length;
+
+  const execPendingKyc = allUsers.filter((u) => !u.isVerified && u.status !== 'approved' && u.status !== 'rejected').length;
+  const execPendingUtr = donations.filter((d) => d.status === 'pending_verification' || (d.status as string) === 'pending').length;
+  const execPendingMonthly = monthlyPayments.filter((m) => m.status === 'pending_verification' || (m.status as string) === 'pending').length;
+  const execPendingTotal = execPendingKyc + execPendingUtr + execPendingMonthly;
 
   const communityGrowth = [...communities]
     .sort((a, b) => ((b.totalRaisedINR ?? b.total_raised_inr ?? 0) - (a.totalRaisedINR ?? a.total_raised_inr ?? 0)))
@@ -908,23 +941,45 @@ export default function DashboardIndex() {
 
   const categoryTotals: Record<string, number> = {};
   let totalRaisedAll = 0;
-  campaignsList.forEach((c) => {
-    const cat = c.category || 'General';
-    const amount = Number(c.raisedINR || c.goalINR || 1);
-    categoryTotals[cat] = (categoryTotals[cat] || 0) + amount;
-    totalRaisedAll += amount;
-  });
+  donations
+    .filter((d) => d.status === 'verified')
+    .forEach((d) => {
+      const cat = d.category || 'General';
+      const amount = Number(d.amountINR || 0);
+      if (amount > 0) {
+        categoryTotals[cat] = (categoryTotals[cat] || 0) + amount;
+        totalRaisedAll += amount;
+      }
+    });
+  if (monthlyRaised > 0) {
+    categoryTotals['Monthly Fees'] = (categoryTotals['Monthly Fees'] || 0) + monthlyRaised;
+    totalRaisedAll += monthlyRaised;
+  }
+  if (totalRaisedAll === 0) {
+    campaignsList.forEach((c) => {
+      const cat = c.category || 'General';
+      const amount = Number(c.raisedINR || c.goalINR || 1);
+      categoryTotals[cat] = (categoryTotals[cat] || 0) + amount;
+      totalRaisedAll += amount;
+    });
+  }
 
   const categoryData =
     Object.keys(categoryTotals).length > 0 && totalRaisedAll > 0
-      ? Object.entries(categoryTotals).map(([cat, amount]) => ({
-        name: t(`cat.${cat.toLowerCase().replace(/\s+/g, '')}`, cat),
-        value: Math.max(1, Math.round((amount / totalRaisedAll) * 100)),
-        color: categoryColorMap[cat] || '#10b981',
-      }))
+      ? Object.entries(categoryTotals)
+          .sort((a, b) => b[1] - a[1])
+          .map(([cat, amount]) => ({
+            name:
+              cat === 'Monthly Fees'
+                ? (lang === 'hi' ? 'मासिक शुल्क' : lang === 'ur' ? 'ماہانہ فیس' : 'Monthly Fees')
+                : t(`cat.${cat.toLowerCase().replace(/\s+/g, '')}`, cat),
+            value: Math.max(1, Math.round((amount / totalRaisedAll) * 100)),
+            amount,
+            color: categoryColorMap[cat] || '#10b981',
+          }))
       : [
-        { name: t('cat.general', 'General Fund'), value: 100, color: '#059669' },
-      ];
+          { name: t('cat.general', 'General Fund'), value: 100, amount: 0, color: '#059669' },
+        ];
 
   const donutRadius = 45;
   const donutCircumference = 2 * Math.PI * donutRadius;
@@ -967,13 +1022,52 @@ export default function DashboardIndex() {
           <View className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
             <TrendingUp color="#10b981" size={22} />
             <Text className="text-xs text-slate-500 dark:text-slate-400 mt-2">{t('admin.stat_funds_raised')}</Text>
-            <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">₹{(totalPlatformRaised / 100000).toFixed(1)}L</Text>
+            <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">
+              ₹{totalPlatformRaised >= 100000 ? `${(totalPlatformRaised / 100000).toFixed(2)}L` : totalPlatformRaised.toLocaleString('en-IN')}
+            </Text>
+            <Text className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5" numberOfLines={1}>
+              {lang === 'hi' ? 'दान' : 'Don'}: ₹{donationsRaised.toLocaleString('en-IN')} • {lang === 'hi' ? 'मासिक' : 'Mo'}: ₹{monthlyRaised.toLocaleString('en-IN')}
+            </Text>
           </View>
           <View className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
             <Activity color="#f59e0b" size={22} />
             <Text className="text-xs text-slate-500 dark:text-slate-400 mt-2">{t('admin.statTotalCampaigns')}</Text>
             <Text className="text-xl font-bold text-slate-900 dark:text-white mt-0.5">{campaignsList.length}</Text>
           </View>
+        </View>
+
+        <View className="flex-row gap-3">
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push('/(drawer)/dashboard/monthly-payments')}
+            className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"
+          >
+            <Text className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+              {lang === 'hi' ? 'इस माह मासिक शुल्क' : lang === 'ur' ? 'اس ماہ ماہانہ فیس' : 'This Month Fee'}
+            </Text>
+            <Text className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1">
+              ₹{thisMonthVerifiedAmt.toLocaleString('en-IN')}
+            </Text>
+            <Text className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {thisMonthPaidCount} / {optedInTotalCount} {lang === 'hi' ? 'भुगतान' : 'paid'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => router.push('/(drawer)/dashboard/monthly-payments')}
+            className="flex-1 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800"
+          >
+            <Text className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+              {lang === 'hi' ? 'लंबित सत्यापन' : lang === 'ur' ? 'زیر التواء تصدیق' : 'Pending Approvals'}
+            </Text>
+            <Text className="text-lg font-black text-amber-600 dark:text-amber-400 mt-1">
+              {execPendingTotal}
+            </Text>
+            <Text className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5" numberOfLines={1}>
+              KYC {execPendingKyc} • UTR {execPendingUtr} • Mo {execPendingMonthly}
+            </Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -1102,7 +1196,7 @@ export default function DashboardIndex() {
                   {cat.name}
                 </Text>
                 <Text className="text-xs font-bold text-slate-900 dark:text-white">
-                  {cat.value}%
+                  {cat.value}%{cat.amount > 0 ? ` • ₹${cat.amount.toLocaleString('en-IN')}` : ''}
                 </Text>
               </View>
             </View>

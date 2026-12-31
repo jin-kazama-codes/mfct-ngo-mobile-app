@@ -151,6 +151,7 @@ export default function KycApprovalScreen() {
     // Segmented view: Primary Member KYC vs Female Family Member KYC
     const [kycSection, setKycSection] = useState<'primary' | 'female_members'>('primary');
     const [femaleMembers, setFemaleMembers] = useState<FemaleFamilyMember[]>([]);
+    const [selectedFemaleMember, setSelectedFemaleMember] = useState<FemaleFamilyMember | null>(null);
     const [rejectModalFemaleMember, setRejectModalFemaleMember] = useState<FemaleFamilyMember | null>(null);
     const [femaleProcessingId, setFemaleProcessingId] = useState<string | null>(null);
     const [femaleProcessingAction, setFemaleProcessingAction] = useState<'approve' | 'reject' | null>(null);
@@ -664,6 +665,9 @@ export default function KycApprovalScreen() {
             setFemaleMembers(prev =>
                 prev.map(m => (m.id === member.id ? { ...m, status: 'approved', rejection_reason: '' } : m))
             );
+            if (selectedFemaleMember?.id === member.id) {
+                setSelectedFemaleMember(prev => (prev ? { ...prev, status: 'approved', rejection_reason: '' } : null));
+            }
             showToast(`${member.name} ${tr('सफलतापूर्वक स्वीकृत किया गया!', 'کامیابی سے منظور کیا گیا!', 'approved successfully!')}`, 'success');
         } catch (err: any) {
             console.error('Approve female member error:', err);
@@ -708,6 +712,9 @@ export default function KycApprovalScreen() {
             setFemaleMembers(prev =>
                 prev.map(m => (m.id === member.id ? { ...m, status: 'rejected', rejection_reason: reason } : m))
             );
+            if (selectedFemaleMember?.id === member.id) {
+                setSelectedFemaleMember(prev => (prev ? { ...prev, status: 'rejected', rejection_reason: reason } : null));
+            }
             showToast(`${member.name} ${tr('अस्वीकृत किया गया', 'مسترد کیا گیا', 'rejected.')}`, 'info');
             setRejectModalFemaleMember(null);
             setRejectionReasonInput('');
@@ -1595,8 +1602,21 @@ export default function KycApprovalScreen() {
                                         ) : null}
 
                                         {/* Action Buttons */}
-                                        {canPerformKycAction && (
-                                            <View style={[s.cardActionsRow, { marginTop: 10 }]}>
+                                        <View style={[s.cardActionsContainer, { borderTopColor: theme.cardBorder, marginTop: 10 }]}>
+                                            <View style={s.cardActionsRow}>
+                                                <TouchableOpacity
+                                                    style={[s.viewDetailsBtn, { backgroundColor: theme.chipIdle, borderColor: theme.cardBorder }]}
+                                                    onPress={() => setSelectedFemaleMember(member)}
+                                                >
+                                                    <Eye color={theme.textSub} size={14} />
+                                                    <Text style={[s.viewDetailsText, { color: theme.textMain }]}>
+                                                        {t('btn.viewDetails', 'View Details')}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            </View>
+
+                                            {canPerformKycAction && (
+                                                <View style={s.cardActionsRow}>
                                                 {isApproved && (
                                                     <TouchableOpacity
                                                         style={[s.declineBtn, { flex: 1 }]}
@@ -1662,8 +1682,9 @@ export default function KycApprovalScreen() {
                                                         </TouchableOpacity>
                                                     </>
                                                 )}
-                                            </View>
-                                        )}
+                                                </View>
+                                            )}
+                                        </View>
                                     </View>
                                 );
                             })
@@ -2035,6 +2056,318 @@ export default function KycApprovalScreen() {
                                             <Text style={s.modalTerminateText}>{tr('खाता समाप्त करें', 'اکاؤنٹ ختم کریں', 'Terminate Account')}</Text>
                                         </TouchableOpacity>
                                     )}
+                                </View>
+                            </View>
+                        </View>
+                    </View>
+                </Modal>
+            )}
+
+            {/* Female Family Member KYC Detail Modal */}
+            {selectedFemaleMember && (
+                <Modal
+                    visible={!!selectedFemaleMember}
+                    transparent
+                    animationType="slide"
+                    onRequestClose={() => setSelectedFemaleMember(null)}
+                >
+                    <View style={[s.modalBackdrop, { backgroundColor: theme.modalBg }]}>
+                        <View style={[s.modalCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
+                            {/* Modal Header */}
+                            <View style={[s.modalHeader, { borderBottomColor: theme.cardBorder }]}>
+                                <View>
+                                    <Text style={[s.modalTitle, { color: theme.textMain }]}>
+                                        {tr('महिला सदस्य विवरण', 'خاتون رکن کی تفصیلات', 'Female Member Details')}
+                                    </Text>
+                                    <Text style={[s.modalSubTitle, { color: theme.textSub }]}>
+                                        {tr('महिला परिवार सदस्य KYC विवरण', 'خاتون خاندانی رکن KYC تفصیلات', 'Female family member verification details')}
+                                    </Text>
+                                </View>
+                                <TouchableOpacity
+                                    style={[s.modalCloseBtn, { backgroundColor: theme.chipIdle }]}
+                                    onPress={() => setSelectedFemaleMember(null)}
+                                >
+                                    <X color={theme.textSub} size={18} />
+                                </TouchableOpacity>
+                            </View>
+
+                            <ScrollView style={s.modalBody} showsVerticalScrollIndicator={false}>
+                                {/* Identity Header */}
+                                <View style={s.modalProfileRow}>
+                                    {selectedFemaleMember.photo_url ? (
+                                        <Image source={{ uri: selectedFemaleMember.photo_url }} style={s.modalAvatar} />
+                                    ) : (
+                                        <View style={[s.avatarFallback, { backgroundColor: '#fce7f3' }]}>
+                                            <Heart color="#ec4899" size={20} fill="#ec4899" />
+                                        </View>
+                                    )}
+                                    <View style={{ flex: 1 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                            <Text style={[s.modalUserName, { color: theme.textMain }]}>
+                                                {selectedFemaleMember.name}
+                                            </Text>
+                                            <View style={{ backgroundColor: '#fce7f3', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#db2777' }}>
+                                                    {selectedFemaleMember.relation}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        <Text style={[s.modalUserMeta, { color: theme.textSub }]}>
+                                            ID: {selectedFemaleMember.id.slice(0, 8)}
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                {/* Status & Details */}
+                                {(() => {
+                                    const isApproved = selectedFemaleMember.status === 'approved';
+                                    const isRejected = selectedFemaleMember.status === 'rejected';
+                                    const primaryUser = usersMap.get(selectedFemaleMember.user_id);
+                                    const monthlyOpted =
+                                        selectedFemaleMember.monthly_payment === 'yes' ||
+                                        selectedFemaleMember.monthly_payment === 'true';
+
+                                    return (
+                                        <>
+                                            <View style={{ marginBottom: 14 }}>
+                                                <View
+                                                    style={[
+                                                        s.badgeWrap,
+                                                        {
+                                                            alignSelf: 'flex-start',
+                                                            backgroundColor: isApproved
+                                                                ? '#10b98120'
+                                                                : isRejected
+                                                                    ? '#ef444420'
+                                                                    : '#f59e0b20',
+                                                        },
+                                                    ]}
+                                                >
+                                                    <Text
+                                                        style={[
+                                                            s.userKycBadgeText,
+                                                            { color: isApproved ? '#10b981' : isRejected ? '#ef4444' : '#f59e0b' },
+                                                        ]}
+                                                    >
+                                                        {isApproved
+                                                            ? 'STATUS: APPROVED'
+                                                            : isRejected
+                                                                ? 'STATUS: REJECTED'
+                                                                : 'STATUS: PENDING KYC'}
+                                                    </Text>
+                                                </View>
+
+                                                {isRejected && selectedFemaleMember.rejection_reason ? (
+                                                    <View style={[s.rejectReasonBox, { marginTop: 8 }]}>
+                                                        <AlertCircle color="#ef4444" size={14} style={{ marginTop: 1 }} />
+                                                        <View style={{ flex: 1 }}>
+                                                            <Text style={s.rejectReasonLabel}>Rejection Reason:</Text>
+                                                            <Text style={s.rejectReasonText}>{selectedFemaleMember.rejection_reason}</Text>
+                                                        </View>
+                                                    </View>
+                                                ) : null}
+                                            </View>
+
+                                            {/* Linked Primary Member */}
+                                            {primaryUser && (
+                                                <View style={[s.modalInfoBox, { backgroundColor: isDark ? '#131d2e' : '#f8fafc', borderColor: theme.cardBorder, marginBottom: 12 }]}>
+                                                    <Text style={[s.modalSectionLabel, { color: theme.textSub, marginBottom: 6 }]}>
+                                                        {tr('मुख्य सदस्य (Primary Member)', 'بنیادی رکن (Primary Member)', 'LINKED PRIMARY MEMBER')}
+                                                    </Text>
+                                                    <View style={s.modalInfoItem}>
+                                                        <UserIcon color="#10b981" size={14} />
+                                                        <Text style={[s.modalInfoText, { color: theme.textMain, fontWeight: '700' }]}>
+                                                            {primaryUser.name} ({primaryUser.membershipId || primaryUser.phone})
+                                                        </Text>
+                                                    </View>
+                                                    {primaryUser.district ? (
+                                                        <View style={s.modalInfoItem}>
+                                                            <MapPin color="#10b981" size={14} />
+                                                            <Text style={[s.modalInfoText, { color: theme.textMain }]}>
+                                                                {primaryUser.district}{primaryUser.state ? `, ${primaryUser.state}` : ''}
+                                                            </Text>
+                                                        </View>
+                                                    ) : null}
+                                                </View>
+                                            )}
+
+                                            {/* Personal & Payment Info */}
+                                            <View style={[s.modalInfoBox, { backgroundColor: isDark ? '#131d2e' : '#f8fafc', borderColor: theme.cardBorder }]}>
+                                                <View style={s.modalInfoItem}>
+                                                    <Phone color="#10b981" size={14} />
+                                                    <Text style={[s.modalInfoText, { color: theme.textMain }]}>
+                                                        {selectedFemaleMember.phone || tr('फ़ोन उपलब्ध नहीं', 'فون دستیاب نہیں', 'No phone provided')}
+                                                    </Text>
+                                                </View>
+                                                <View style={s.modalInfoItem}>
+                                                    <ShieldCheck color="#10b981" size={14} />
+                                                    <Text style={[s.modalInfoText, { color: theme.textMain }]}>
+                                                        {tr('आधार:', 'آدھار:', 'Aadhaar:')} {selectedFemaleMember.aadhaar_number || '—'}
+                                                    </Text>
+                                                </View>
+                                                <View style={s.modalInfoItem}>
+                                                    <Clock color="#10b981" size={14} />
+                                                    <Text style={[s.modalInfoText, { color: theme.textMain }]}>
+                                                        {tr('आयु / जन्म तिथि:', 'عمر / تاریخ پیدائش:', 'Age / DOB:')}{' '}
+                                                        {selectedFemaleMember.age ? `${selectedFemaleMember.age} yrs` : '—'}
+                                                        {selectedFemaleMember.date_of_birth ? ` (${selectedFemaleMember.date_of_birth})` : ''}
+                                                    </Text>
+                                                </View>
+                                                <View style={s.modalInfoItem}>
+                                                    <CreditCard color="#10b981" size={14} />
+                                                    <Text style={[s.modalInfoText, { color: theme.textMain }]}>
+                                                        {tr('पंजीकरण शुल्क:', 'فیس:', 'Fee:')} ₹{selectedFemaleMember.fee_amount || 50} ({selectedFemaleMember.payment_method || 'UPI'})
+                                                        {selectedFemaleMember.payment_utr ? ` • UTR: ${selectedFemaleMember.payment_utr}` : ''}
+                                                    </Text>
+                                                </View>
+                                                <View style={s.modalInfoItem}>
+                                                    <Heart color="#ec4899" size={14} />
+                                                    <Text style={[s.modalInfoText, { color: theme.textMain }]}>
+                                                        {tr('मासिक शुल्क:', 'ماہانہ فیس:', 'Monthly Fee:')}{' '}
+                                                        {monthlyOpted ? `₹${selectedFemaleMember.monthly_payment_amount || 50}/mo` : tr('निष्क्रिय', 'غیر فعال', 'Not Opted')}
+                                                    </Text>
+                                                </View>
+                                                {selectedFemaleMember.address ? (
+                                                    <View style={s.modalInfoItem}>
+                                                        <MapPin color="#10b981" size={14} />
+                                                        <Text style={[s.modalInfoText, { color: theme.textSub }]}>
+                                                            {tr('पता:', 'پتہ:', 'Address:')} {selectedFemaleMember.address}
+                                                        </Text>
+                                                    </View>
+                                                ) : null}
+                                            </View>
+
+                                            {/* Documents */}
+                                            <Text style={[s.modalSectionLabel, { color: theme.textMain, marginTop: 14 }]}>
+                                                {tr('भुगतान रसीद (ज़ूम करने के लिए टैप करें)', 'ادائیگی کی رسید', 'Payment Receipt / Screenshot (Tap to zoom)')}
+                                            </Text>
+                                            {selectedFemaleMember.payment_screenshot_url ? (
+                                                <TouchableOpacity
+                                                    activeOpacity={0.85}
+                                                    onPress={() =>
+                                                        setPreviewImage({
+                                                            url: selectedFemaleMember.payment_screenshot_url!,
+                                                            title: `${selectedFemaleMember.name} - Payment Screenshot`,
+                                                        })
+                                                    }
+                                                    style={[s.imagePreviewWrap, { borderColor: theme.cardBorder }]}
+                                                >
+                                                    <Image source={{ uri: selectedFemaleMember.payment_screenshot_url }} style={s.docPreviewImg} resizeMode="contain" />
+                                                    <View style={s.zoomHintBadge}>
+                                                        <ZoomIn color="#fff" size={12} />
+                                                        <Text style={s.zoomHintText}>Tap to Zoom</Text>
+                                                    </View>
+                                                </TouchableOpacity>
+                                            ) : (
+                                                <View style={[s.noDocBox, { backgroundColor: isDark ? '#131d2e' : '#f8fafc', borderColor: theme.cardBorder }]}>
+                                                    <FileText color={theme.textSub} size={28} />
+                                                    <Text style={[s.noDocText, { color: theme.textSub }]}>
+                                                        {tr('रसीद अपलोड नहीं है', 'رسید اپ لوڈ نہیں ہے', 'No payment screenshot attached')}
+                                                    </Text>
+                                                </View>
+                                            )}
+
+                                            {selectedFemaleMember.aadhaar_front_url ? (
+                                                <>
+                                                    <Text style={[s.modalSectionLabel, { color: theme.textMain, marginTop: 14 }]}>
+                                                        {tr('आधार कार्ड (आगे)', 'آدھار کارڈ (سامنے)', 'Aadhaar Front Side (Tap to zoom)')}
+                                                    </Text>
+                                                    <TouchableOpacity
+                                                        activeOpacity={0.85}
+                                                        onPress={() =>
+                                                            setPreviewImage({
+                                                                url: selectedFemaleMember.aadhaar_front_url!,
+                                                                title: `${selectedFemaleMember.name} - Aadhaar Front`,
+                                                            })
+                                                        }
+                                                        style={[s.imagePreviewWrap, { borderColor: theme.cardBorder }]}
+                                                    >
+                                                        <Image source={{ uri: selectedFemaleMember.aadhaar_front_url }} style={s.docPreviewImg} resizeMode="contain" />
+                                                        <View style={s.zoomHintBadge}>
+                                                            <ZoomIn color="#fff" size={12} />
+                                                            <Text style={s.zoomHintText}>Tap to Zoom</Text>
+                                                        </View>
+                                                    </TouchableOpacity>
+                                                </>
+                                            ) : null}
+
+                                            {selectedFemaleMember.aadhaar_back_url ? (
+                                                <>
+                                                    <Text style={[s.modalSectionLabel, { color: theme.textMain, marginTop: 14 }]}>
+                                                        {tr('आधार कार्ड (पीछे)', 'آدھار کارڈ (پیچھے)', 'Aadhaar Back Side (Tap to zoom)')}
+                                                    </Text>
+                                                    <TouchableOpacity
+                                                        activeOpacity={0.85}
+                                                        onPress={() =>
+                                                            setPreviewImage({
+                                                                url: selectedFemaleMember.aadhaar_back_url!,
+                                                                title: `${selectedFemaleMember.name} - Aadhaar Back`,
+                                                            })
+                                                        }
+                                                        style={[s.imagePreviewWrap, { borderColor: theme.cardBorder }]}
+                                                    >
+                                                        <Image source={{ uri: selectedFemaleMember.aadhaar_back_url }} style={s.docPreviewImg} resizeMode="contain" />
+                                                        <View style={s.zoomHintBadge}>
+                                                            <ZoomIn color="#fff" size={12} />
+                                                            <Text style={s.zoomHintText}>Tap to Zoom</Text>
+                                                        </View>
+                                                    </TouchableOpacity>
+                                                </>
+                                            ) : null}
+                                        </>
+                                    );
+                                })()}
+                            </ScrollView>
+
+                            {/* Modal Footer */}
+                            <View style={[s.modalFooter, { borderTopColor: theme.cardBorder }]}>
+                                {canPerformKycAction && (
+                                    <View style={s.modalBtnRow}>
+                                        {(!selectedFemaleMember.status || selectedFemaleMember.status === 'pending' || selectedFemaleMember.status === 'approved') && (
+                                            <TouchableOpacity
+                                                style={[s.modalDeclineBtn, { flex: 1 }]}
+                                                onPress={() => openRejectFemaleModal(selectedFemaleMember)}
+                                                disabled={femaleProcessingId === selectedFemaleMember.id}
+                                            >
+                                                <X color="#ef4444" size={15} />
+                                                <Text style={s.modalDeclineText}>
+                                                    {selectedFemaleMember.status === 'approved'
+                                                        ? tr('सत्यापन हटाएं', 'منسوخ کریں', 'Revoke')
+                                                        : t('btn.reject', 'Reject')}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        )}
+
+                                        {(!selectedFemaleMember.status || selectedFemaleMember.status === 'pending' || selectedFemaleMember.status === 'rejected') && (
+                                            <TouchableOpacity
+                                                style={[s.modalApproveBtn, { flex: 1.4 }]}
+                                                onPress={() => handleApproveFemaleMember(selectedFemaleMember)}
+                                                disabled={femaleProcessingId === selectedFemaleMember.id}
+                                            >
+                                                {femaleProcessingId === selectedFemaleMember.id && femaleProcessingAction === 'approve' ? (
+                                                    <ActivityIndicator color="#fff" size="small" />
+                                                ) : (
+                                                    <>
+                                                        <Check color="#fff" size={16} />
+                                                        <Text style={s.modalApproveText}>
+                                                            {tr('स्वीकृत करें', 'منظور کریں', 'Approve')}
+                                                        </Text>
+                                                    </>
+                                                )}
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
+                                )}
+
+                                <View style={s.modalSecondaryRow}>
+                                    <TouchableOpacity
+                                        style={[s.modalCloseActionBtn, { backgroundColor: theme.chipIdle, borderColor: theme.cardBorder, flex: 1 }]}
+                                        onPress={() => setSelectedFemaleMember(null)}
+                                    >
+                                        <Text style={[s.modalCloseActionText, { color: theme.textMain }]}>
+                                            {t('btn.close', 'Close')}
+                                        </Text>
+                                    </TouchableOpacity>
                                 </View>
                             </View>
                         </View>

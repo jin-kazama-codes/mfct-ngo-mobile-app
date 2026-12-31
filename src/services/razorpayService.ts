@@ -103,10 +103,16 @@ export function isNativeRazorpaySdkAvailable(): boolean {
     const checkoutModule =
       TurboModuleRegistry?.get?.('RNRazorpayCheckout') ||
       (NativeModules as Record<string, unknown>)?.RNRazorpayCheckout;
-    const emitterModule =
-      TurboModuleRegistry?.get?.('RazorpayEventEmitter') ||
-      (NativeModules as Record<string, unknown>)?.RazorpayEventEmitter;
-    return Boolean(checkoutModule && emitterModule);
+    if (!checkoutModule) {
+      return false;
+    }
+    if (Platform.OS === 'ios') {
+      const emitterModule =
+        TurboModuleRegistry?.get?.('RazorpayEventEmitter') ||
+        (NativeModules as Record<string, unknown>)?.RazorpayEventEmitter;
+      return Boolean(emitterModule);
+    }
+    return true;
   } catch {
     return false;
   }

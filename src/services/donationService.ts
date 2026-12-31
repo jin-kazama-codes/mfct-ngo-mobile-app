@@ -137,7 +137,18 @@ export async function getRecentDonations(limit = 10): Promise<Donation[]> {
       .order('date', { ascending: false })
       .limit(Math.max(limit * 3, 50));
     if (error) throw error;
-    return sortDonationsByLatest((data ?? []).map(mapRow)).slice(0, limit);
+    const regularOnly = (data ?? []).filter((r: Record<string, unknown>) => {
+      const pType = String(r.payment_type || r.paymentType || '').trim();
+      if (pType === 'member_monthly' || pType === 'female_monthly') {
+        return false;
+      }
+      const title = String(r.campaign_title || r.campaignTitle || '').toLowerCase();
+      if (!pType && title.startsWith('monthly fee')) {
+        return false;
+      }
+      return true;
+    });
+    return sortDonationsByLatest(regularOnly.map(mapRow)).slice(0, limit);
   } catch (err) {
     console.warn('getRecentDonations warning:', err);
     return [];

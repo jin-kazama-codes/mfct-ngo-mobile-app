@@ -23,6 +23,7 @@ import {
   PRIMARY_MONTHLY_FEE_INR,
   formatBillingMonthLabel,
   getBillingMonthKey,
+  getDonationBillingMonth,
   isMonthlyOptedIn,
   parseMonthlyBreakdown,
 } from '../../../src/lib/monthlyPaymentUtils';
@@ -30,6 +31,7 @@ import {
   createMonthlyPayment,
   getMonthlyPayments,
   MonthlyPaymentRecord,
+  updateMonthlyPaymentStatus,
 } from '../../../src/services/monthlyPaymentService';
 import { getAccountDetails } from '../../../src/services/adminService';
 import { getFemaleFamilyMembers, getMemberBankDetails, getMemberNominees } from '../../../src/services/memberService';
@@ -68,6 +70,7 @@ import {
   IndianRupee,
   ChevronLeft,
   ChevronRight,
+  XCircle,
 } from 'lucide-react-native';
 import { getLanguageCode } from '../../../src/lib/translateEntity';
 import { downloadDonationPaymentSlipPdf } from '../../../src/services/receiptPdfService';
@@ -97,7 +100,7 @@ export default function MonthlyPaymentsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [memberFilter, setMemberFilter] = useState<MemberFilter>('all');
-  const [adminStatusFilter, setAdminStatusFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
+  const [adminStatusFilter, setAdminStatusFilter] = useState<'all' | 'paid' | 'pending' | 'unpaid'>('all');
   const [selectedAdminMonth, setSelectedAdminMonth] = useState(() => getBillingMonthKey());
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [allFemaleMembers, setAllFemaleMembers] = useState<FemaleFamilyMember[]>([]);
@@ -137,6 +140,10 @@ export default function MonthlyPaymentsScreen() {
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [monthPickerTarget, setMonthPickerTarget] = useState<'admin' | 'pay' | null>(null);
   const [pickerYear, setPickerYear] = useState<number>(() => new Date().getFullYear());
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [verifyTarget, setVerifyTarget] = useState<MonthlyPaymentRecord | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<MonthlyPaymentRecord | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const openMonthPicker = (target: 'admin' | 'pay') => {
     const currentVal = target === 'admin' ? selectedAdminMonth : payBillingMonth;
@@ -436,38 +443,68 @@ export default function MonthlyPaymentsScreen() {
     [records]
   );
 
+  const adminBaseRecords = useMemo(() => {
+    if (!isAdminViewer) return records;
+    const m = selectedAdminMonth.trim();
+    if (!m) return records;
+    return records.filter((rec) => getDonationBillingMonth(rec as Donation) === m);
+  }, [isAdminViewer, records, selectedAdminMonth]);
+
+  const adminFilteredRecords = useMemo(() => {
+    if (!isAdminViewer) return filteredRecords;
+    return adminBaseRecords.filter((rec) => {
+      if (memberFilter === 'primary' && rec.memberType === 'secondary') return false;
+      if (memberFilter === 'secondary' && rec.memberType === 'primary') return false;
+      return true;
+    });
+  }, [isAdminViewer, filteredRecords, adminBaseRecords, memberFilter]);
+
   const monthRecordsAll = useMemo(() => {
     const m = selectedAdminMonth.trim();
     return records.filter((rec) => {
       if (rec.status === 'rejected') return false;
       if (!m) return true;
-      const direct = rec.billingMonth || rec.billing_month || '';
-      return direct === m;
+      return getDonationBillingMonth(rec as Donation) === m;
     });
   }, [records, selectedAdminMonth]);
 
-  const monthPaidRecords = useMemo(() => {
-    return monthRecordsAll.filter((rec) => {
-      if (memberFilter === 'primary' && rec.memberType === 'secondary') return false;
-      if (memberFilter === 'secondary' && rec.memberType === 'primary') return false;
-      return true;
-    });
-  }, [monthRecordsAll, memberFilter]);
+  const monthVerifiedRecordsAll = useMemo(
+    () => monthRecordsAll.filter((rec) => rec.status === 'verified'),
+    [monthRecordsAll]
+  );
 
-  const unpaidMembers = useMemo(() => {
+  const monthPaidRecords = useMemo(() => {
+    return adminFilteredRecords.filter((rec) => rec.status === 'verified');
+  }, [adminFilteredRecords]);
+
+  const allUnpaidMembers = useMemo(() => {
     if (!isAdminViewer) return [];
-    const paidPrimaryIds = new Set(
-      monthRecordsAll
-        .filter((r) => r.memberType !== 'secondary')
-        .map((r) => r.userId || r.donorId || '')
-        .filter(Boolean)
-    );
-    const paidFemaleIds = new Set(
-      monthRecordsAll
-        .filter((r) => r.memberType === 'secondary')
-        .map((r) => r.femaleMemberId || r.female_member_id || '')
-        .filter(Boolean)
-    );
+    const paidPrimaryIds = new Set<string>();
+    const paidFemaleIds = new Set<string>();
+
+    for (const r of monthRecordsAll) {
+      const breakdown = parseMonthlyBreakdown(r.monthlyBreakdown ?? r.monthly_breakdown);
+      if (breakdown && breakdown.length > 0) {
+        for (const b of breakdown) {
+          if (b.targetType === 'primary' && (r.userId || r.donorId)) {
+            paidPrimaryIds.add(r.userId || r.donorId || '');
+          } else if (b.targetType === 'female' && b.targetId) {
+            paidFemaleIds.add(b.targetId);
+          }
+        }
+        continue;
+      }
+      if (r.memberType === 'secondary') {
+        const fIds = (r.femaleMemberId || r.female_member_id || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        for (const fid of fIds) paidFemaleIds.add(fid);
+      } else {
+        const uid = r.userId || r.donorId || '';
+        if (uid) paidPrimaryIds.add(uid);
+      }
+    }
 
     const list: {
       id: string;
@@ -480,46 +517,106 @@ export default function MonthlyPaymentsScreen() {
       amount: number;
     }[] = [];
 
-    if (memberFilter !== 'secondary') {
-      for (const u of allUsers) {
-        if (u.status === 'rejected' || !isMonthlyOptedIn(u.monthly_payment ?? u.monthlyPayment)) continue;
-        if (!paidPrimaryIds.has(u.id)) {
-          list.push({
-            id: `u_${u.id}`,
-            rawId: u.id,
-            name: u.name || 'Member',
-            memberType: 'primary',
-            subtitle: u.district || u.city || tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary Member'),
-            phone: u.phone || '',
-            amount: PRIMARY_MONTHLY_FEE_INR,
-          });
-        }
+    for (const u of allUsers) {
+      if (u.status === 'rejected' || !isMonthlyOptedIn(u.monthly_payment ?? u.monthlyPayment)) continue;
+      if (!paidPrimaryIds.has(u.id)) {
+        list.push({
+          id: `u_${u.id}`,
+          rawId: u.id,
+          name: u.name || 'Member',
+          memberType: 'primary',
+          subtitle: u.district || u.city || tr('प्राथमिक सदस्य', 'پرائمری ممبر', 'Primary Member'),
+          phone: u.phone || '',
+          amount: PRIMARY_MONTHLY_FEE_INR,
+        });
       }
     }
 
-    if (memberFilter !== 'primary') {
-      for (const f of allFemaleMembers) {
-        if (f.status === 'rejected' || !isMonthlyOptedIn(f.monthly_payment)) continue;
-        if (!paidFemaleIds.has(f.id)) {
-          list.push({
-            id: `f_${f.id}`,
-            rawId: f.id,
-            primaryUserId: f.user_id,
-            name: f.name || 'Female Member',
-            memberType: 'secondary',
-            subtitle: f.relation || tr('महिला सदस्य', 'خاتون رکن', 'Female Member'),
-            phone: f.phone || '',
-            amount: FEMALE_MONTHLY_FEE_INR,
-          });
-        }
+    for (const f of allFemaleMembers) {
+      if (f.status === 'rejected' || !isMonthlyOptedIn(f.monthly_payment)) continue;
+      if (!paidFemaleIds.has(f.id)) {
+        list.push({
+          id: `f_${f.id}`,
+          rawId: f.id,
+          primaryUserId: f.user_id,
+          name: f.name || 'Female Member',
+          memberType: 'secondary',
+          subtitle: f.relation || tr('महिला सदस्य', 'خاتون رکن', 'Female Member'),
+          phone: f.phone || '',
+          amount: FEMALE_MONTHLY_FEE_INR,
+        });
       }
     }
 
     return list;
-  }, [isAdminViewer, monthRecordsAll, memberFilter, allUsers, allFemaleMembers, tr]);
+  }, [isAdminViewer, monthRecordsAll, allUsers, allFemaleMembers, tr]);
+
+  const unpaidMembers = useMemo(() => {
+    if (memberFilter === 'primary') return allUnpaidMembers.filter((m) => m.memberType === 'primary');
+    if (memberFilter === 'secondary') return allUnpaidMembers.filter((m) => m.memberType === 'secondary');
+    return allUnpaidMembers;
+  }, [allUnpaidMembers, memberFilter]);
+
+  const pendingRecordsAll = useMemo(
+    () =>
+      adminBaseRecords.filter(
+        (r) => r.status === 'pending_verification' || (r.status as string) === 'pending'
+      ),
+    [adminBaseRecords]
+  );
+
+  const pendingRecords = useMemo(
+    () =>
+      adminFilteredRecords.filter(
+        (r) => r.status === 'pending_verification' || (r.status as string) === 'pending'
+      ),
+    [adminFilteredRecords]
+  );
+
+  const memberTabCounts = useMemo(() => {
+    if (isAdminViewer && adminStatusFilter === 'unpaid') {
+      return {
+        all: allUnpaidMembers.length,
+        primary: allUnpaidMembers.filter((m) => m.memberType === 'primary').length,
+        secondary: allUnpaidMembers.filter((m) => m.memberType === 'secondary').length,
+      };
+    }
+    if (isAdminViewer && adminStatusFilter === 'paid') {
+      return {
+        all: monthVerifiedRecordsAll.length,
+        primary: monthVerifiedRecordsAll.filter((r) => r.memberType !== 'secondary').length,
+        secondary: monthVerifiedRecordsAll.filter((r) => r.memberType === 'secondary').length,
+      };
+    }
+    if (isAdminViewer && adminStatusFilter === 'pending') {
+      return {
+        all: pendingRecordsAll.length,
+        primary: pendingRecordsAll.filter((r) => r.memberType !== 'secondary').length,
+        secondary: pendingRecordsAll.filter((r) => r.memberType === 'secondary').length,
+      };
+    }
+    if (isAdminViewer) {
+      return {
+        all: adminBaseRecords.length,
+        primary: adminBaseRecords.filter((r) => r.memberType !== 'secondary').length,
+        secondary: adminBaseRecords.filter((r) => r.memberType === 'secondary').length,
+      };
+    }
+    return {
+      all: records.length,
+      primary: primaryCount,
+      secondary: secondaryCount,
+    };
+  }, [isAdminViewer, adminStatusFilter, allUnpaidMembers, monthVerifiedRecordsAll, pendingRecordsAll, adminBaseRecords, records.length, primaryCount, secondaryCount]);
 
   const activeRecordsSource =
-    isAdminViewer && adminStatusFilter === 'paid' ? monthPaidRecords : filteredRecords;
+    isAdminViewer && adminStatusFilter === 'paid'
+      ? monthPaidRecords
+      : isAdminViewer && adminStatusFilter === 'pending'
+        ? pendingRecords
+        : isAdminViewer
+          ? adminFilteredRecords
+          : filteredRecords;
   const activeTotalCount =
     isAdminViewer && adminStatusFilter === 'unpaid'
       ? unpaidMembers.length
@@ -529,6 +626,52 @@ export default function MonthlyPaymentsScreen() {
   const startIndex = (validPage - 1) * PAGE_SIZE;
   const paginatedRecords = activeRecordsSource.slice(startIndex, startIndex + PAGE_SIZE);
   const paginatedUnpaid = unpaidMembers.slice(startIndex, startIndex + PAGE_SIZE);
+
+  const handleVerifyPayment = (rec: MonthlyPaymentRecord) => {
+    if (!isAdminViewer || actionLoadingId) return;
+    setVerifyTarget(rec);
+  };
+
+  const handleConfirmVerify = async () => {
+    if (!isAdminViewer || !verifyTarget || actionLoadingId) return;
+    try {
+      setActionLoadingId(verifyTarget.id);
+      await updateMonthlyPaymentStatus(verifyTarget.id, 'verified');
+      setVerifyTarget(null);
+      emitDonationsUpdated();
+      await loadData();
+    } catch (err: any) {
+      Alert.alert(
+        tr('त्रुटि', 'خرابی', 'Error'),
+        err?.message || 'Failed to verify payment.'
+      );
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleConfirmReject = async () => {
+    if (!isAdminViewer || !rejectTarget || actionLoadingId) return;
+    try {
+      setActionLoadingId(rejectTarget.id);
+      await updateMonthlyPaymentStatus(
+        rejectTarget.id,
+        'rejected',
+        rejectReason.trim() || undefined
+      );
+      setRejectTarget(null);
+      setRejectReason('');
+      emitDonationsUpdated();
+      await loadData();
+    } catch (err: any) {
+      Alert.alert(
+        tr('त्रुटि', 'خرابی', 'Error'),
+        err?.message || 'Failed to reject payment.'
+      );
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
 
   const openMemberDetails = useCallback(
     async (opts: {
@@ -662,13 +805,13 @@ export default function MonthlyPaymentsScreen() {
       >
         {/* Header Summary Card */}
         <View className="bg-emerald-700 dark:bg-emerald-900 rounded-3xl p-5 mb-5 border border-emerald-600/50">
-          <View className="flex-row items-center justify-between mb-4">
+          <View className="flex-row items-center justify-between gap-2 mb-4">
             <View className="flex-row items-center gap-2.5 flex-1">
-              <View className="w-10 h-10 rounded-2xl bg-white/20 items-center justify-center">
+              <View className="w-10 h-10 rounded-2xl bg-white/20 items-center justify-center shrink-0">
                 <Calendar color="#ffffff" size={20} />
               </View>
               <View className="flex-1">
-                <Text className="text-emerald-100 text-[11px] font-bold uppercase tracking-wider">
+                <Text className="text-emerald-100 text-[11px] font-bold uppercase tracking-wider" numberOfLines={1}>
                   {t('admin.tabMonthlyPayments', tr('मासिक भुगतान', 'ماہانہ ادائیگی', 'Monthly Payment'))}
                 </Text>
                 <Text className="text-white text-xs opacity-85" numberOfLines={1}>
@@ -679,10 +822,10 @@ export default function MonthlyPaymentsScreen() {
             <TouchableOpacity
               onPress={openManualPayModal}
               activeOpacity={0.85}
-              className="flex-row items-center gap-1.5 rounded-xl bg-white px-3 py-2 shadow-sm"
+              className="flex-row items-center gap-1 rounded-xl bg-white px-3 py-2 shadow-sm shrink-0"
             >
               <Plus size={14} color="#047857" />
-              <Text className="text-xs font-extrabold text-emerald-800">
+              <Text className="text-xs font-extrabold text-emerald-800" numberOfLines={1}>
                 {tr('भुगतान करें', 'ادائیگی کریں', 'Pay Now')}
               </Text>
             </TouchableOpacity>
@@ -721,15 +864,50 @@ export default function MonthlyPaymentsScreen() {
               </Text>
             </View>
           </View>
+
+          {isAdminViewer ? (
+            <View className="flex-row gap-2.5 mt-2.5">
+              <TouchableOpacity
+                onPress={() => {
+                  setAdminStatusFilter('paid');
+                  setCurrentPage(1);
+                }}
+                activeOpacity={0.8}
+                className="flex-1 rounded-2xl bg-emerald-950/35 border border-emerald-400/30 p-3"
+              >
+                <Text className="text-emerald-200 text-[10px] font-bold uppercase">
+                  {tr('इस माह भुगतान किया', 'اس ماہ ادائیگی کی', 'Paid This Month')}
+                </Text>
+                <Text className="text-white text-lg font-black mt-0.5">
+                  {monthPaidRecords.length} {tr('सदस्य', 'ارکان', 'Members')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setAdminStatusFilter('unpaid');
+                  setCurrentPage(1);
+                }}
+                activeOpacity={0.8}
+                className="flex-1 rounded-2xl bg-rose-950/40 border border-rose-400/35 p-3"
+              >
+                <Text className="text-rose-200 text-[10px] font-bold uppercase">
+                  {tr('भुगतान बाकी है', 'ادائیگی باقی ہے', 'Remaining (Unpaid)')}
+                </Text>
+                <Text className="text-white text-lg font-black mt-0.5">
+                  {unpaidMembers.length} {tr('सदस्य', 'ارکان', 'Members')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
         </View>
 
         {/* Filter Chips */}
         <View className="flex-row gap-2 mb-4">
           {(
             [
-              { id: 'all', label: tr('सभी', 'تمام', 'All'), count: records.length, icon: Users },
-              { id: 'primary', label: tr('प्राथमिक', 'پرائمری', 'Primary'), count: primaryCount, icon: UserIcon },
-              { id: 'secondary', label: tr('द्वितीयक', 'سیکنڈری', 'Secondary'), count: secondaryCount, icon: Heart },
+              { id: 'all', label: tr('सभी', 'تمام', 'All'), count: memberTabCounts.all, icon: Users },
+              { id: 'primary', label: tr('प्राथमिक', 'پرائمری', 'Primary'), count: memberTabCounts.primary, icon: UserIcon },
+              { id: 'secondary', label: tr('द्वितीयक', 'سیکنڈری', 'Secondary'), count: memberTabCounts.secondary, icon: Heart },
             ] as const
           ).map((chip) => {
             const active = memberFilter === chip.id;
@@ -781,40 +959,54 @@ export default function MonthlyPaymentsScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
-            <View className="flex-row gap-2">
+            <View className="gap-2">
               {(
                 [
-                  { id: 'all', label: tr('सभी रिकॉर्ड', 'تمام ریکارڈ', 'All Records'), count: records.length },
-                  { id: 'paid', label: tr('भुगतान किया', 'ادائیگی کی', 'Paid'), count: monthPaidRecords.length },
-                  { id: 'unpaid', label: tr('बाकी (Unpaid)', 'باقی (Unpaid)', 'Unpaid'), count: unpaidMembers.length },
+                  [
+                    { id: 'all', label: tr('सभी रिकॉर्ड', 'تمام ریکارڈ', 'All'), count: adminFilteredRecords.length },
+                    { id: 'paid', label: tr('भुगतान किया', 'ادائیگی کی', 'Paid'), count: monthPaidRecords.length },
+                  ],
+                  [
+                    { id: 'pending', label: tr('लंबित', 'زیر التواء', 'Pending'), count: pendingRecords.length },
+                    { id: 'unpaid', label: tr('बाकी', 'باقی', 'Unpaid'), count: unpaidMembers.length },
+                  ],
                 ] as const
-              ).map((tab) => {
-                const active = adminStatusFilter === tab.id;
-                const activeBg =
-                  tab.id === 'paid'
-                    ? 'bg-emerald-600 border-emerald-600'
-                    : tab.id === 'unpaid'
-                      ? 'bg-rose-600 border-rose-600'
-                      : 'bg-slate-800 border-slate-800 dark:bg-emerald-700 dark:border-emerald-700';
-                return (
-                  <TouchableOpacity
-                    key={tab.id}
-                    onPress={() => {
-                      setAdminStatusFilter(tab.id);
-                      setCurrentPage(1);
-                    }}
-                    className={`flex-1 items-center justify-center py-2 px-1.5 rounded-xl border ${
-                      active
-                        ? activeBg
-                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    <Text className={`text-[11px] font-extrabold ${active ? 'text-white' : 'text-slate-700 dark:text-slate-300'}`} numberOfLines={1}>
-                      {tab.label} ({tab.count})
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              ).map((row, rIdx) => (
+                <View key={rIdx} className="flex-row gap-2">
+                  {row.map((tab) => {
+                    const active = adminStatusFilter === tab.id;
+                    const activeBg =
+                      tab.id === 'paid'
+                        ? 'bg-emerald-600 border-emerald-600'
+                        : tab.id === 'pending'
+                          ? 'bg-amber-600 border-amber-600'
+                          : tab.id === 'unpaid'
+                            ? 'bg-rose-600 border-rose-600'
+                            : 'bg-slate-800 border-slate-800 dark:bg-emerald-700 dark:border-emerald-700';
+                    return (
+                      <TouchableOpacity
+                        key={tab.id}
+                        onPress={() => {
+                          setAdminStatusFilter(tab.id);
+                          setCurrentPage(1);
+                        }}
+                        className={`flex-1 items-center justify-center py-2.5 px-2 rounded-xl border ${
+                          active
+                            ? activeBg
+                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                        }`}
+                      >
+                        <Text
+                          className={`text-[11px] font-extrabold ${active ? 'text-white' : 'text-slate-700 dark:text-slate-300'}`}
+                          numberOfLines={1}
+                        >
+                          {tab.label} ({tab.count})
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
           </View>
         )}
@@ -1012,7 +1204,56 @@ export default function MonthlyPaymentsScreen() {
                       ) : null}
                     </View>
 
-                    <View className="flex-row items-center gap-2">
+                    <View className="flex-row flex-wrap items-center justify-end gap-1.5">
+                      {isAdminViewer && rec.paymentScreenshotUrl ? (
+                        <TouchableOpacity
+                          onPress={() => setPreviewImageUrl(rec.paymentScreenshotUrl || null)}
+                          activeOpacity={0.8}
+                          className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                        >
+                          <ImageIcon size={12} color={isDark ? '#cbd5e1' : '#334155'} />
+                          <Text className="text-[11px] font-extrabold text-slate-700 dark:text-slate-200">
+                            {tr('रसीद', 'تصویر', 'Proof')}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
+
+                      {isAdminViewer && (rec.status === 'pending_verification' || (rec.status as string) === 'pending') ? (
+                        <>
+                          <TouchableOpacity
+                            onPress={() => handleVerifyPayment(rec)}
+                            disabled={actionLoadingId === rec.id}
+                            activeOpacity={0.8}
+                            className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600"
+                          >
+                            {actionLoadingId === rec.id ? (
+                              <ActivityIndicator size="small" color="#ffffff" />
+                            ) : (
+                              <>
+                                <CheckCircle2 size={12} color="#ffffff" />
+                                <Text className="text-[11px] font-extrabold text-white">
+                                  {tr('सत्यापित', 'تصدیق', 'Verify')}
+                                </Text>
+                              </>
+                            )}
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setRejectTarget(rec);
+                              setRejectReason('');
+                            }}
+                            disabled={actionLoadingId === rec.id}
+                            activeOpacity={0.8}
+                            className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600"
+                          >
+                            <XCircle size={12} color="#ffffff" />
+                            <Text className="text-[11px] font-extrabold text-white">
+                              {tr('अस्वीकार', 'مسترد', 'Reject')}
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      ) : null}
+
                       {isAdminViewer ? (
                         <TouchableOpacity
                           onPress={() =>
@@ -1271,29 +1512,42 @@ export default function MonthlyPaymentsScreen() {
                 <>
                   {/* NGO Account / UPI Details Box */}
                   {accountDetails && (
-                    <View className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5 mb-4">
-                      {payMethod === 'UPI' ? (
-                        <View className="items-center">
+                    payMethod === 'UPI' ? (
+                      <View className="bg-slate-900 p-5 rounded-3xl border border-emerald-500/30 items-center mb-4">
+                        <View className="w-[220px] h-[220px] max-w-[90%] items-center justify-center rounded-3xl bg-white overflow-hidden border-4 border-white">
                           {accountDetails.qr_code_url ? (
                             <Image
                               source={{ uri: accountDetails.qr_code_url }}
-                              style={{ width: 140, height: 140, borderRadius: 12, marginBottom: 10 }}
-                              resizeMode="contain"
+                              style={{ width: '100%', height: '100%', transform: [{ scale: 1.46 }] }}
+                              resizeMode="cover"
                             />
-                          ) : null}
-                          {accountDetails.upi_id ? (
-                            <TouchableOpacity
-                              onPress={() => handleCopyDetail(accountDetails.upi_id || '', 'upi')}
-                              className="flex-row items-center gap-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-2"
-                            >
-                              <Text className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                                UPI: {accountDetails.upi_id}
-                              </Text>
-                              {copiedKey === 'upi' ? <Check size={14} color="#059669" /> : <Copy size={14} color="#64748b" />}
-                            </TouchableOpacity>
-                          ) : null}
+                          ) : (
+                            <Text className="text-center text-xs font-medium text-slate-600 px-3">
+                              {tr('QR कोड उपलब्ध नहीं है', 'QR کوڈ دستیاب نہیں ہے', 'QR code is not available')}
+                            </Text>
+                          )}
                         </View>
-                      ) : (
+                        {accountDetails.upi_id && accountDetails.upi_id.trim().toUpperCase() !== 'N/A' ? (
+                          <TouchableOpacity
+                            onPress={() => handleCopyDetail(accountDetails.upi_id || '', 'upi')}
+                            className="flex-row items-center gap-2 rounded-xl bg-white/10 border border-white/20 px-3.5 py-2 mt-3"
+                          >
+                            <Text className="text-xs font-mono font-bold text-amber-300">
+                              UPI: {accountDetails.upi_id}
+                            </Text>
+                            {copiedKey === 'upi' ? <Check size={14} color="#34d399" /> : <Copy size={14} color="#fcd34d" />}
+                          </TouchableOpacity>
+                        ) : null}
+                        <Text className="text-[11px] text-slate-300 text-center mt-3">
+                          {tr(
+                            'Google Pay, PhonePe, Paytm या BHIM UPI द्वारा स्कैन करें',
+                            'Google Pay, PhonePe, Paytm یا BHIM ایپ سے اسکین کریں',
+                            'Scan using Google Pay, PhonePe, Paytm, or BHIM UPI'
+                          )}
+                        </Text>
+                      </View>
+                    ) : (
+                    <View className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 p-3.5 mb-4">
                         <View className="gap-1.5">
                           {accountDetails.account_holder_name ? (
                             <Text className="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -1328,8 +1582,8 @@ export default function MonthlyPaymentsScreen() {
                             </TouchableOpacity>
                           ) : null}
                         </View>
-                      )}
                     </View>
+                    )
                   )}
 
                   {/* UTR Number */}
@@ -2217,6 +2471,135 @@ export default function MonthlyPaymentsScreen() {
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
+      </Modal>
+
+      {/* Verify Confirmation Modal (matching UTR Audit) */}
+      <Modal
+        visible={Boolean(verifyTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !actionLoadingId && setVerifyTarget(null)}
+      >
+        <View className="flex-1 bg-black/60 items-center justify-center p-5">
+          <View className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 items-center">
+            <View
+              className="w-16 h-16 rounded-full items-center justify-center mb-4"
+              style={{ backgroundColor: '#10b98120' }}
+            >
+              <CheckCircle2 color="#10b981" size={32} />
+            </View>
+            <Text className="text-lg font-black text-slate-900 dark:text-white text-center mb-2">
+              {tr('भुगतान सत्यापित करें?', 'ادائیگی کی تصدیق کریں؟', 'Verify Monthly Payment?')}
+            </Text>
+            {verifyTarget ? (
+              <Text className="text-xs text-slate-500 dark:text-slate-400 text-center leading-5 mb-6">
+                {tr('क्या आप वाकई ', 'کیا آپ واقعی ', 'Are you sure you want to verify this payment of ')}
+                <Text className="font-bold text-emerald-600 dark:text-emerald-400">
+                  ₹{Number(verifyTarget.amountINR || 0).toLocaleString('en-IN')}
+                </Text>
+                {tr(' का भुगतान ', ' کی ادائیگی ', ' from ')}
+                <Text className="font-bold text-slate-900 dark:text-white">
+                  {verifyTarget.memberType === 'secondary' && verifyTarget.femaleMemberName
+                    ? verifyTarget.femaleMemberName
+                    : verifyTarget.donorName}
+                </Text>
+                {tr(
+                  ' से सत्यापित करना चाहते हैं? यह कार्रवाई वापस नहीं ली जा सकती।',
+                  ' سے تصدیق کرنا چاہتے ہیں؟ یہ عمل واپس نہیں لیا جا سکتا۔',
+                  '? This action cannot be undone.'
+                )}
+              </Text>
+            ) : null}
+            <View className="flex-row gap-3 w-full">
+              <TouchableOpacity
+                onPress={() => setVerifyTarget(null)}
+                disabled={Boolean(actionLoadingId)}
+                className="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 items-center"
+              >
+                <Text className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {tr('रद्द करें', 'منسوخ', 'Cancel')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleConfirmVerify}
+                disabled={Boolean(actionLoadingId)}
+                className="flex-1 py-3 rounded-xl bg-emerald-600 items-center"
+              >
+                {verifyTarget && actionLoadingId === verifyTarget.id ? (
+                  <ActivityIndicator color="#ffffff" size="small" />
+                ) : (
+                  <Text className="text-xs font-extrabold text-white">
+                    {tr('हाँ, सत्यापित करें', 'ہاں، تصدیق کریں', 'Yes, Verify')}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Reject Reason Modal */}
+      <Modal
+        visible={Boolean(rejectTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRejectTarget(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          className="flex-1 bg-black/60 items-center justify-center p-5"
+        >
+          <View className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
+            <View className="flex-row items-center justify-between mb-2">
+              <Text className="text-base font-black text-slate-900 dark:text-white">
+                {tr('भुगतान अस्वीकार करें', 'ادائیگی مسترد کریں', 'Reject Monthly Payment')}
+              </Text>
+              <TouchableOpacity onPress={() => setRejectTarget(null)} className="p-1">
+                <X size={18} color={isDark ? '#94a3b8' : '#64748b'} />
+              </TouchableOpacity>
+            </View>
+            {rejectTarget ? (
+              <Text className="text-xs text-slate-600 dark:text-slate-300 mb-3">
+                {rejectTarget.donorName} • ₹{Number(rejectTarget.amountINR || 0).toLocaleString('en-IN')}
+                {rejectTarget.utrNumber ? ` • UTR: ${rejectTarget.utrNumber}` : ''}
+              </Text>
+            ) : null}
+            <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              {tr('अस्वीकृति का कारण (वैकल्पिक)', 'مسترد کرنے کی وجہ (اختیاری)', 'Rejection Reason (Optional)')}
+            </Text>
+            <TextInput
+              value={rejectReason}
+              onChangeText={setRejectReason}
+              multiline
+              numberOfLines={3}
+              placeholder={tr('जैसे: UTR मेल नहीं खाया / अमान्य स्क्रीनशॉट...', 'مثلاً: UTR میچ نہیں ہوا / غلط اسکرین شاٹ...', 'e.g. UTR mismatch / unclear screenshot...')}
+              placeholderTextColor="#94a3b8"
+              className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-xs text-slate-900 dark:text-slate-50 mb-4"
+              style={{ minHeight: 76, textAlignVertical: 'top' }}
+            />
+            <View className="flex-row justify-end gap-2">
+              <TouchableOpacity
+                onPress={() => setRejectTarget(null)}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800"
+              >
+                <Text className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  {tr('रद्द करें', 'منسوخ', 'Cancel')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleConfirmReject}
+                disabled={Boolean(rejectTarget && actionLoadingId === rejectTarget.id)}
+                className="px-4 py-2.5 rounded-xl bg-rose-600"
+              >
+                <Text className="text-xs font-bold text-white">
+                  {rejectTarget && actionLoadingId === rejectTarget.id
+                    ? tr('प्रक्रिया जारी...', 'جاری ہے...', 'Rejecting...')
+                    : tr('अस्वीकार करें', 'مسترد کریں', 'Confirm Reject')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

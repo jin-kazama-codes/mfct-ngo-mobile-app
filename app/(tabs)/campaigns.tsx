@@ -23,6 +23,7 @@ import {
 import DynamicText from '../../src/components/DynamicText';
 import CampaignImageCarousel from '../../src/components/CampaignImageCarousel';
 import AdMobBanner from '../../src/components/AdMobBanner';
+import { showInterstitialAd } from '../../src/lib/interstitialAd';
 
 const CATEGORIES = ['All', 'Urgent', 'Zakat', 'Sadqa', 'Fitra', 'Medical', 'Education', 'Food', 'Marriage', 'Janazah', 'Emergency Relief'];
 
@@ -248,10 +249,12 @@ export default function CampaignsScreen() {
                     <Text className="text-xs text-slate-500 dark:text-slate-400 mb-1">{displayCat}</Text>
                     <TouchableOpacity
                       onPress={() =>
-                        router.push({
-                          pathname: '/(stacks)/campaign-details',
-                          params: { id: campaign.id },
-                        })
+                        showInterstitialAd(() =>
+                          router.push({
+                            pathname: '/(stacks)/campaign-details',
+                            params: { id: campaign.id },
+                          })
+                        )
                       }
                     >
                       <DynamicText
@@ -297,10 +300,12 @@ export default function CampaignsScreen() {
                     <View className="flex-row items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800">
                       <TouchableOpacity
                         onPress={() =>
-                          router.push({
-                            pathname: '/(stacks)/campaign-details',
-                            params: { id: campaign.id },
-                          })
+                          showInterstitialAd(() =>
+                            router.push({
+                              pathname: '/(stacks)/campaign-details',
+                              params: { id: campaign.id },
+                            })
+                          )
                         }
                         className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 items-center justify-center border border-slate-200 dark:border-slate-700"
                       >
