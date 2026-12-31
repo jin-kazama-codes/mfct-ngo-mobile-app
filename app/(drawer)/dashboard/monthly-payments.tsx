@@ -416,39 +416,39 @@ export default function MonthlyPaymentsScreen() {
     });
   }, [records, memberFilter]);
 
-  const totalAmount = useMemo(
-    () => records.reduce((acc, r) => acc + Number(r.amountINR || 0), 0),
-    [records]
-  );
-  const primaryTotal = useMemo(
-    () =>
-      records
-        .filter((r) => r.memberType === 'primary')
-        .reduce((acc, r) => acc + Number(r.amountINR || 0), 0),
-    [records]
-  );
-  const secondaryTotal = useMemo(
-    () =>
-      records
-        .filter((r) => r.memberType === 'secondary')
-        .reduce((acc, r) => acc + Number(r.amountINR || 0), 0),
-    [records]
-  );
-  const primaryCount = useMemo(
-    () => records.filter((r) => r.memberType === 'primary').length,
-    [records]
-  );
-  const secondaryCount = useMemo(
-    () => records.filter((r) => r.memberType === 'secondary').length,
-    [records]
-  );
-
   const adminBaseRecords = useMemo(() => {
     if (!isAdminViewer) return records;
     const m = selectedAdminMonth.trim();
     if (!m) return records;
     return records.filter((rec) => getDonationBillingMonth(rec as Donation) === m);
   }, [isAdminViewer, records, selectedAdminMonth]);
+
+  const totalAmount = useMemo(
+    () => adminBaseRecords.reduce((acc, r) => acc + Number(r.amountINR || 0), 0),
+    [adminBaseRecords]
+  );
+  const primaryTotal = useMemo(
+    () =>
+      adminBaseRecords
+        .filter((r) => r.memberType === 'primary')
+        .reduce((acc, r) => acc + Number(r.amountINR || 0), 0),
+    [adminBaseRecords]
+  );
+  const secondaryTotal = useMemo(
+    () =>
+      adminBaseRecords
+        .filter((r) => r.memberType === 'secondary')
+        .reduce((acc, r) => acc + Number(r.amountINR || 0), 0),
+    [adminBaseRecords]
+  );
+  const primaryCount = useMemo(
+    () => adminBaseRecords.filter((r) => r.memberType === 'primary').length,
+    [adminBaseRecords]
+  );
+  const secondaryCount = useMemo(
+    () => adminBaseRecords.filter((r) => r.memberType === 'secondary').length,
+    [adminBaseRecords]
+  );
 
   const adminFilteredRecords = useMemo(() => {
     if (!isAdminViewer) return filteredRecords;
