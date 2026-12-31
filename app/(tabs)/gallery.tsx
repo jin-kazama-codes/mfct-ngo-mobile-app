@@ -20,6 +20,7 @@ import {
 } from '../../src/lib/translateEntity';
 import { DynamicText } from '../../src/components/DynamicText';
 import AdMobBanner from '../../src/components/AdMobBanner';
+import { showInterstitialAd } from '../../src/lib/interstitialAd';
 
 const { width } = Dimensions.get('window');
 const ITEM_SIZE = (width - 44) / 2;
@@ -159,7 +160,7 @@ export default function GalleryScreen() {
                 <TouchableOpacity
                   key={photo.id}
                   activeOpacity={0.85}
-                  onPress={() => setSelectedPhoto(rawPhoto)}
+                  onPress={() => showInterstitialAd(() => setSelectedPhoto(rawPhoto))}
                   style={{ width: ITEM_SIZE }}
                   className="rounded-2xl overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm"
                 >

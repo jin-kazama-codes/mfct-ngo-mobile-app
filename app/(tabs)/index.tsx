@@ -35,6 +35,7 @@ import { getVideoUploads, filterHomeVideos } from '../../src/services/videoServi
 import { HomeVideosSection } from '../../src/components/HomeVideosSection';
 import { MonthlyPaymentReminder } from '../../src/components/MonthlyPaymentReminder';
 import AdMobBanner from '../../src/components/AdMobBanner';
+import { showInterstitialAd } from '../../src/lib/interstitialAd';
 import {
   Campaign,
   Testimonial,
@@ -709,7 +710,7 @@ export default function HomeScreen() {
                     if (status === 'pending' || status === 'reject' || status === 'rejected' || (!activeUser?.isVerified && status !== 'approved')) {
                       router.push('/(auth)/under-review');
                     } else {
-                      router.push('/(drawer)/dashboard');
+                      showInterstitialAd(() => router.push('/(drawer)/dashboard'));
                     }
                   } else {
                     router.push('/(auth)/sign-in');
@@ -1662,7 +1663,11 @@ export default function HomeScreen() {
               return (
                 <TouchableOpacity
                   key={c.id}
-                  onPress={() => router.push({ pathname: '/(stacks)/campaign-details', params: { id: c.id } })}
+                  onPress={() =>
+                    showInterstitialAd(() =>
+                      router.push({ pathname: '/(stacks)/campaign-details', params: { id: c.id } })
+                    )
+                  }
                   style={{
                     width: 220,
                     backgroundColor: theme.cardBg,
@@ -1842,7 +1847,11 @@ export default function HomeScreen() {
                 >
                   <TouchableOpacity
                     activeOpacity={0.9}
-                    onPress={() => router.push({ pathname: '/(stacks)/campaign-details', params: { id: camp.id } })}
+                    onPress={() =>
+                      showInterstitialAd(() =>
+                        router.push({ pathname: '/(stacks)/campaign-details', params: { id: camp.id } })
+                      )
+                    }
                   >
                     <Image source={{ uri: camp.mainImage }} style={{ width: '100%', height: 168 }} resizeMode="cover" />
                     <View style={{ position: 'absolute', top: 10, left: 10, flexDirection: 'row', gap: 6 }}>
@@ -1878,7 +1887,13 @@ export default function HomeScreen() {
                       </View>
                     </View>
 
-                    <TouchableOpacity onPress={() => router.push({ pathname: '/(stacks)/campaign-details', params: { id: camp.id } })}>
+                    <TouchableOpacity
+                      onPress={() =>
+                        showInterstitialAd(() =>
+                          router.push({ pathname: '/(stacks)/campaign-details', params: { id: camp.id } })
+                        )
+                      }
+                    >
                       <DynamicText
                         text={camp.title}
                         lang={lang}

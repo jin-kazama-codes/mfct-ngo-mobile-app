@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useColorScheme } from 'nativewind';
 import { useAppState } from '../../src/context/AppStateProvider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { showInterstitialAd } from '../../src/lib/interstitialAd';
 
 const ngoLogo = require('../../assets/images/ngo-logo.png');
 
@@ -191,7 +192,7 @@ export default function TabLayout() {
                   if (status === 'pending' || status === 'reject' || status === 'rejected' || (!activeUser?.isVerified && status !== 'approved')) {
                     router.push('/(auth)/under-review');
                   } else {
-                    router.push('/(drawer)/dashboard');
+                    showInterstitialAd(() => router.push('/(drawer)/dashboard'));
                   }
                 }}
                 style={{

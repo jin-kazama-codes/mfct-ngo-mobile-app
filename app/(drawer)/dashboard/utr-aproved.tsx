@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   View,
   Text,
@@ -126,6 +127,12 @@ export default function UtrApprovedScreen() {
   useEffect(() => {
     fetchDonations();
   }, [fetchDonations]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchDonations(false);
+    }, [fetchDonations])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);

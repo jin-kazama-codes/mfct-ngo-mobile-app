@@ -14,6 +14,7 @@ import '../src/i18n';
 import { useTranslation } from 'react-i18next';
 import AppUpdateGate from '../src/components/AppUpdateGate';
 import { initMobileAds } from '../src/lib/mobileAdsInit';
+import { preloadInterstitialAd } from '../src/lib/interstitialAd';
 import * as Updates from 'expo-updates';
 export { ErrorBoundary } from 'expo-router';
 
@@ -30,6 +31,7 @@ function AppInit() {
 
   useEffect(() => {
     void initMobileAds();
+    void preloadInterstitialAd();
     const restore = async () => {
       try {
         const [savedTheme, savedLang] = await Promise.all([

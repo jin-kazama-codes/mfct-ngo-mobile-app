@@ -8,8 +8,7 @@ const API_BASE_URL = (
 ).replace(/\/+$/, '');
 
 const CANDIDATE_TABLES = ['video_upload', 'video_uploads', 'video upload'];
-const SCHEMAS_TO_TRY =
-  SUPABASE_SCHEMA === 'public' ? ['public', 'dev'] : [SUPABASE_SCHEMA, 'public'];
+const SCHEMAS_TO_TRY = [SUPABASE_SCHEMA];
 
 function isTableNotFoundError(error: any): boolean {
   if (!error) return false;
