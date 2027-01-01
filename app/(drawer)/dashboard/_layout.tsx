@@ -163,6 +163,7 @@ function CustomDrawerContent(props: any) {
         items.push(
           { name: 'index', label: t('admin.tabOverview', 'Dashboard Overview'), icon: LayoutDashboard, show: true },
           { name: 'my-id-card', label: t('nav.myCard', 'My ID Card'), icon: IdCardLanyard, show: true },
+          { name: 'myDonation', label: t('admin.tabDonations', 'My Donations Receipts'), icon: CreditCard, show: true },
           { name: 'financial-analytics', label: t('admin.tabFinancialAnalytics', 'Financial Analytics'), icon: TrendingUp, show: true },
           { name: 'kyc-aproved', label: t('admin.tabKycQueue', 'KYC Approvals'), icon: UserCheck, show: true },
           { name: 'utr-aproved', label: t('admin.tabUtrAudit', 'UTR Payment Desk'), icon: ShieldCheck, show: true },

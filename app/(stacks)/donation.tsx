@@ -496,10 +496,8 @@ export default function DonationScreen() {
     setSubmitting(true);
     try {
       const finalDonorName = donorName.trim();
-      const isOutside = Boolean(
-        isOutsideCommunity ||
-        (registeredCity && campaign && !isMatchUserCity(campaign))
-      );
+      // Only treat as outside-community/general when the user explicitly toggled it or no campaign is selected
+      const isOutside = Boolean(isOutsideCommunity || !campaign);
 
       let paymentProof = verifiedRazorpay;
       if (paymentMethod === 'Razorpay' && (!paymentProof || paymentProof.amountINR !== amount)) {
@@ -670,7 +668,8 @@ export default function DonationScreen() {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
         className="flex-1"
       >
         <ScrollView
