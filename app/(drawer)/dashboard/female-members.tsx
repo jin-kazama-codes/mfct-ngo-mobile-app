@@ -1185,7 +1185,7 @@ export default function FemaleMembersScreen() {
       {/* MODAL: ADD / EDIT FEMALE MEMBER */}
       <Modal visible={modalVisible} animationType="slide" transparent>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={s.modalOverlay}
         >
           <View style={[s.modalContent, { backgroundColor: cardBg, borderColor: borderCol }]}>

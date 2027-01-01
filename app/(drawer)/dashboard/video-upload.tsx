@@ -14,6 +14,7 @@ import {
   Linking,
   Share,
   DeviceEventEmitter,
+  KeyboardAvoidingView,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useColorScheme } from 'nativewind';
@@ -850,7 +851,10 @@ export default function VideoUploadAdminScreen() {
           }
         }}
       >
-        <View className="flex-1 bg-slate-950/75 justify-end">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          className="flex-1 bg-slate-950/75 justify-end"
+        >
           <View className="bg-white dark:bg-slate-900 rounded-t-3xl max-h-[92%] border-t border-slate-200 dark:border-slate-800">
             <View className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex-row items-center justify-between">
               <View className="flex-row items-center gap-2.5 flex-1">
@@ -882,6 +886,7 @@ export default function VideoUploadAdminScreen() {
             <ScrollView
               className="px-5 py-4"
               contentContainerStyle={{ paddingBottom: Platform.OS === 'ios' ? 32 : 24, gap: 14 }}
+              keyboardShouldPersistTaps="handled"
             >
               {/* Mode Toggle */}
               <View className="flex-row p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 gap-1">
@@ -1099,7 +1104,7 @@ export default function VideoUploadAdminScreen() {
               </View>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* =================================================================== */}

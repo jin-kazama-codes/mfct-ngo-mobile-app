@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, TextInput, TouchableOpacity,
-  Alert, Switch, Image, Modal, ActivityIndicator, Platform
+  Alert, Switch, Image, Modal, ActivityIndicator, Platform, KeyboardAvoidingView
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { getCampaigns, createCampaign, updateCampaign, updateCampaignStatus, deleteCampaign } from '../../../src/services/campaignService';
@@ -759,6 +759,11 @@ export default function ManageCampaignsScreen() {
 
       {/* ── CREATE / EDIT TAB ── */}
       {activeSubTab === 'create' && (
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
+          className="flex-1"
+        >
         <ScrollView
           contentContainerStyle={{ padding: 16, paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
@@ -1297,6 +1302,7 @@ export default function ManageCampaignsScreen() {
             </TouchableOpacity>
           </View>
         </ScrollView>
+        </KeyboardAvoidingView>
       )}
 
       {/* ── Delete Confirmation Modal ── */}

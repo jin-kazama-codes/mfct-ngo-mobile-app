@@ -331,6 +331,7 @@ export default function MonthlyPaymentsScreen() {
           donorId: activeUser?.id,
           donorName,
           donorRole: activeUser?.role || 'member',
+          donorAvatar: payMemberType === 'secondary' ? (selectedFemale?.photo_url || activeUser?.avatar) : activeUser?.avatar,
           memberType: payMemberType,
           paymentType: payMemberType === 'secondary' ? 'female_monthly' : 'member_monthly',
           femaleMemberId: selectedFemale?.id,
@@ -370,6 +371,7 @@ export default function MonthlyPaymentsScreen() {
         donorId: activeUser?.id,
         donorName,
         donorRole: activeUser?.role || 'member',
+        donorAvatar: payMemberType === 'secondary' ? (selectedFemale?.photo_url || activeUser?.avatar) : activeUser?.avatar,
         memberType: payMemberType,
         paymentType: payMemberType === 'secondary' ? 'female_monthly' : 'member_monthly',
         femaleMemberId: selectedFemale?.id,
@@ -1146,14 +1148,43 @@ export default function MonthlyPaymentsScreen() {
                         ) : null}
                       </View>
 
-                      <Text className="text-sm font-extrabold text-slate-900 dark:text-white">
-                        {isSecondary && rec.femaleMemberName ? rec.femaleMemberName : rec.donorName}
-                      </Text>
-                      {isSecondary ? (
-                        <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          {tr('प्राथमिक:', 'پرائمری:', 'Primary:')} {rec.donorName}
-                        </Text>
-                      ) : null}
+                      {(() => {
+                        const displayName = isSecondary && rec.femaleMemberName ? rec.femaleMemberName : rec.donorName;
+                        const recUserId = rec.userId || rec.user_id || rec.donorId;
+                        const matchedFemale = isSecondary
+                          ? allFemaleMembers.find((f) => f.id === (rec.femaleMemberId || rec.female_member_id))
+                          : undefined;
+                        const matchedUser = recUserId
+                          ? allUsers.find((u) => u.id === recUserId)
+                          : undefined;
+                        const avatarSrc =
+                          rec.donorAvatar ||
+                          (isSecondary ? matchedFemale?.photo_url : matchedUser?.avatar) ||
+                          matchedUser?.avatar;
+                        const resolvedAvatar =
+                          avatarSrc && !avatarSrc.startsWith('file://')
+                            ? avatarSrc
+                            : `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName || 'M')}&background=065f46&color=fff`;
+
+                        return (
+                          <View className="flex-row items-center gap-2.5">
+                            <Image
+                              source={{ uri: resolvedAvatar }}
+                              className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-800"
+                            />
+                            <View className="flex-1">
+                              <Text className="text-sm font-extrabold text-slate-900 dark:text-white">
+                                {displayName}
+                              </Text>
+                              {isSecondary ? (
+                                <Text className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                  {tr('प्राथमिक:', 'پرائمری:', 'Primary:')} {rec.donorName}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </View>
+                        );
+                      })()}
                       {breakdown && breakdown.length > 0 ? (
                         <View className="flex-row flex-wrap gap-1 mt-1.5">
                           {breakdown.map((b, idx) => (
@@ -1331,7 +1362,7 @@ export default function MonthlyPaymentsScreen() {
         onRequestClose={() => setPayModalVisible(false)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 justify-end bg-slate-900/65"
         >
           <View className="max-h-[90%] rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
@@ -2553,7 +2584,7 @@ export default function MonthlyPaymentsScreen() {
         onRequestClose={() => setRejectTarget(null)}
       >
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           className="flex-1 bg-black/60 items-center justify-center p-5"
         >
           <View className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">

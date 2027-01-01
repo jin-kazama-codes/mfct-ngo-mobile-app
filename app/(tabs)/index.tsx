@@ -1824,7 +1824,7 @@ export default function HomeScreen() {
           </View>
         ) : filteredCampaigns.length > 0 ? (
           <View style={{ gap: 14 }}>
-            {filteredCampaigns.slice(0, 3).map((camp) => {
+            {filteredCampaigns.slice(0, 6).map((camp) => {
               const displayTitle = translateCampaignTitle(camp.title, lang);
               const displayCat = translateCategory(camp.category, lang);
               const displayCity = translateCity(camp.city, lang);

@@ -429,7 +429,7 @@ export default function SignInScreen() {
     return (
         <KeyboardAvoidingView
             style={{ flex: 1 }}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             className="flex-1 bg-slate-50 dark:bg-slate-950"
         >
             <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>

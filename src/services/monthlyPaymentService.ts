@@ -14,6 +14,8 @@ import {
 export interface MonthlyPaymentRecord extends Donation {
   userId?: string;
   user_id?: string;
+  donorAvatar?: string;
+  donor_avatar?: string;
   memberType?: 'primary' | 'secondary';
   member_type?: 'primary' | 'secondary';
   razorpaySubscriptionId?: string;
@@ -58,6 +60,7 @@ export function mapMonthlyPaymentRow(row: Record<string, unknown>): MonthlyPayme
     userId: resolvedUserId,
     user_id: resolvedUserId,
     donorRole: (row.donorRole || row.donor_role || 'member') as UserRole,
+    donorAvatar: (row.donor_avatar || row.donorAvatar) as string | undefined,
     campaignId: 'general',
     campaignTitle:
       (row.campaignTitle ||
@@ -192,6 +195,7 @@ export async function createMonthlyPayment(
     donor_id: userId,
     donor_name: input.donorName.trim(),
     donor_role: input.donorRole || 'member',
+    donor_avatar: input.donorAvatar || (input as any).donor_avatar || null,
     member_type: memberType,
     payment_type: pType,
     female_member_id: fId,
@@ -268,6 +272,7 @@ export async function createMonthlyPayment(
           ...payload,
           amountINR: payload.amount_inr,
           donorName: payload.donor_name,
+          donorAvatar: payload.donor_avatar,
           memberType: payload.member_type,
           paymentType: payload.payment_type,
           billingMonth: payload.billing_month,
