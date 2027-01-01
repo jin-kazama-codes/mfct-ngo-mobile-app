@@ -309,8 +309,15 @@ export default function MonthlyPaymentsScreen() {
           }`.slice(0, 100),
           notes: {
             paymentType: payMemberType === 'secondary' ? 'female_monthly' : 'member_monthly',
+            memberType: payMemberType,
             billingMonth,
             donorName,
+            userId: activeUser?.id || '',
+            donorRole: activeUser?.role || 'member',
+            femaleMemberId: selectedFemale?.id || '',
+            femaleMemberName: selectedFemale?.name || '',
+            communityName: activeUser?.communityName || 'Mohammad Faeem Charitable Trust (MFCT)',
+            district: activeUser?.district || '',
           },
           prefill: {
             name: donorName,

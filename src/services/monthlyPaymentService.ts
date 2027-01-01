@@ -216,7 +216,7 @@ export async function createMonthlyPayment(
     updated_at: nowIso,
   };
 
-  // Idempotency guard by UTR / paymentId
+  // Idempotency guard by UTR / Razorpay paymentId
   if (payload.utr_number) {
     const { data: existing } = await supabase
       .from('monthly_payments')
@@ -226,6 +226,17 @@ export async function createMonthlyPayment(
       .maybeSingle();
     if (existing) {
       return mapMonthlyPaymentRow(existing);
+    }
+  }
+  if (payload.razorpay_payment_id) {
+    const { data: existingRzp } = await supabase
+      .from('monthly_payments')
+      .select('*')
+      .eq('razorpay_payment_id', payload.razorpay_payment_id)
+      .limit(1)
+      .maybeSingle();
+    if (existingRzp) {
+      return mapMonthlyPaymentRow(existingRzp);
     }
   }
 
@@ -247,6 +258,31 @@ export async function createMonthlyPayment(
   }
 
   if (error) {
+    // Fallback to backend API (uses supabaseAdmin, bypasses RLS if client insert was blocked)
+    const apiBase = (process.env.EXPO_PUBLIC_API_URL || 'https://www.mfcttrust.com').replace(/\/+$/, '');
+    try {
+      const apiRes = await fetch(`${apiBase}/api/monthly-payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          amountINR: payload.amount_inr,
+          donorName: payload.donor_name,
+          memberType: payload.member_type,
+          paymentType: payload.payment_type,
+          billingMonth: payload.billing_month,
+          paymentMethod: payload.payment_method,
+          razorpayPaymentId: payload.razorpay_payment_id,
+          utrNumber: payload.utr_number,
+        }),
+      });
+      const apiJson = await apiRes.json().catch(() => null);
+      if (apiRes.ok && apiJson?.success && apiJson?.data) {
+        return mapMonthlyPaymentRow(apiJson.data);
+      }
+    } catch {
+      // Fall through to throw original error
+    }
     throw error;
   }
 

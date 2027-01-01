@@ -9,6 +9,8 @@ const API_BASE_URL = (
 
 const CANDIDATE_TABLES = ['video_upload', 'video_uploads', 'video upload'];
 const SCHEMAS_TO_TRY = [SUPABASE_SCHEMA];
+const READ_SCHEMAS_TO_TRY =
+  SUPABASE_SCHEMA === 'public' ? ['public', 'dev'] : [SUPABASE_SCHEMA, 'public'];
 
 function isTableNotFoundError(error: any): boolean {
   if (!error) return false;
@@ -119,8 +121,9 @@ export async function getVideoUploads(category?: string): Promise<{
   ok: boolean;
 }> {
   let primaryError: any = null;
+  let foundEmptyValidTable = false;
 
-  for (const schema of SCHEMAS_TO_TRY) {
+  for (const schema of READ_SCHEMAS_TO_TRY) {
     const client = getSchemaClient(schema);
     for (const table of CANDIDATE_TABLES) {
       try {
@@ -135,10 +138,14 @@ export async function getVideoUploads(category?: string): Promise<{
 
         const { data, error } = await query;
         if (!error && Array.isArray(data)) {
-          return {
-            videos: data.map(mapVideoRow),
-            ok: true,
-          };
+          if (data.length > 0) {
+            return {
+              videos: data.map(mapVideoRow),
+              ok: true,
+            };
+          }
+          foundEmptyValidTable = true;
+          continue;
         }
 
         if (error) {
@@ -150,7 +157,7 @@ export async function getVideoUploads(category?: string): Promise<{
     }
   }
 
-  // Fallback to backend Next.js API if direct Supabase read failed
+  // Fallback to backend Next.js API if direct Supabase read failed or returned empty
   try {
     const queryStr =
       category && category !== 'all' && category !== 'All'
@@ -160,16 +167,26 @@ export async function getVideoUploads(category?: string): Promise<{
     if (res.ok) {
       const json = await res.json();
       if (json?.success !== false) {
-        return {
-          videos: (json.data || []).map(mapVideoRow),
-          tableMissing: Boolean(json.tableMissing),
-          message: json.message,
-          ok: true,
-        };
+        const mapped = (json.data || []).map(mapVideoRow);
+        if (mapped.length > 0 || !foundEmptyValidTable) {
+          return {
+            videos: mapped,
+            tableMissing: Boolean(json.tableMissing),
+            message: json.message,
+            ok: true,
+          };
+        }
       }
     }
   } catch (apiErr) {
     console.warn('getVideoUploads API fallback warning:', apiErr);
+  }
+
+  if (foundEmptyValidTable) {
+    return {
+      videos: [],
+      ok: true,
+    };
   }
 
   if (primaryError && isTableNotFoundError(primaryError)) {
