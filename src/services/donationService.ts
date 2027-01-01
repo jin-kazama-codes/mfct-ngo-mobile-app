@@ -330,6 +330,26 @@ export async function createDonation(donation: CreateDonationInput): Promise<Don
     }
 
     if (error) {
+      // Fallback to backend API (uses supabaseAdmin, bypasses RLS and updates campaign stats)
+      const apiBase = (process.env.EXPO_PUBLIC_API_URL || 'https://www.mfcttrust.com').replace(/\/+$/, '');
+      try {
+        const apiRes = await fetch(`${apiBase}/api/donations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            ...donation,
+            campaignId: donation.campaignId || 'general',
+            donorId: donation.donorId || 'anonymous',
+            amountINR: Number(donation.amountINR || 0),
+          }),
+        });
+        const apiJson = await apiRes.json().catch(() => null);
+        if (apiRes.ok && apiJson?.success && apiJson?.data) {
+          return mapRow(apiJson.data);
+        }
+      } catch {
+        // Fall through to throw original error
+      }
       console.error('Failed to insert donation after retries:', error);
       throw error;
     }
